@@ -1,9 +1,9 @@
 // Spark AI Assistant: Hosted Server Proxy, Free-Tier Providers (Gemini, Meta Llama/Groq, OpenRouter, Ollama) + Direct AI Web Links
 import { SFX } from './sfx.js';
-import { analyzeWordDNA, findWordFamily } from './morphology.js';
+import { analyzeWordDNA, findWordFamily, resolveClickableWord } from './morphology.js';
 
 const PROVIDERS = {
-  local: { name: 'Built-in Offline Tutor (WordNet)', needsKey: false, defaultModel: 'wordnet-52k' },
+  local: { name: 'Built-in Offline Tutor (60k+)', needsKey: false, defaultModel: 'wiktionary-60k' },
   server: { name: 'Hosted Cloud Proxy (/api/chat)', needsKey: false, defaultModel: 'server-auto' },
   gemini: { name: 'Google Gemini (Free Tier + News)', needsKey: true, defaultModel: 'gemini-helium' },
   groq: { name: 'Meta Llama via Groq (Free Tier)', needsKey: true, defaultModel: 'llama-3.3-70b-versatile' },
@@ -235,30 +235,156 @@ function extractWordTags(reply, appApi) {
 }
 
 function buildLocalTutorReply(text, ctx, appApi) {
-  const w = ctx.word;
-  const entry = appApi.getEntry(w);
-  const dna = analyzeWordDNA(w, appApi.getLexicon());
-  const fam = findWordFamily(w, appApi.getVocab());
+  const lex = appApi.getLexicon() || {};
+  const raw = (text || '').trim();
+  const clean = raw.toLowerCase().replace(/[?!.,;:"'()]+/g, ' ').replace(/\s+/g, ' ').trim();
   const actions = [];
 
-  if (/family|root|dna|prefix|suffix/i.test(text)) {
-    const parts = [dna.prefix ? `Prefix \`${dna.prefix.part}\` (${dna.prefix.meaning})` : null, `Root \`${dna.core.part}\` (${dna.core.meaning})`, dna.suffix ? `Suffix \`${dna.suffix.part}\` (${dna.suffix.meaning})` : null].filter(Boolean).join(' + ');
+  // 1. Conversational greetings & quick help (checked before word lookup!)
+  if (/^(hi|hello|hey|good morning|good afternoon|good evening|yo|hola)\b/.test(clean) && clean.split(' ').length <= 4) {
     return {
-      text: `**Word DNA for "${w}":** ${parts}.\n${fam.members.length ? `**Word Family:** ${fam.members.slice(0, 6).join(', ')}` : ''}`,
-      actions: [{ label: `🧬 DNA Game for "${w}"`, run: () => { appApi.goTab('arena'); appApi.playWord(w); } }]
+      text: `Hey! I'm **Spark AI** in **Offline Tutor** mode. Type any word or phrasal verb (like \`go\`, \`come\`, \`look up\`, \`prototype\`) and I'll explain it, give examples, or break down its **Word DNA**!`,
+      actions: [{ label: `🎮 Open Arena`, run: () => appApi.goTab('arena') }]
+    };
+  }
+  if (/\b(how are you|how's it going|how r u|how do you do)\b/.test(clean)) {
+    return {
+      text: `I'm doing great, thanks for asking! Ready to help you learn English offline. Try typing any word like \`go\`, \`come\`, \`resilient\`, or ask \`meaning of look up\`!`,
+      actions: []
+    };
+  }
+  if (/\b(thank you|thanks|thx)\b/.test(clean)) {
+    return { text: `You're welcome! Happy learning — ask me about any word anytime.`, actions: [] };
+  }
+  if (/^(who are you|what can you do|help)$/.test(clean)) {
+    return {
+      text: `I'm your **Offline Spark Tutor** powered by **60,791 Wiktionary + WordNet entries**.\n• Type any word (e.g. \`go\`, \`come\`, \`prototype\`) for ranked meanings & examples\n• Ask \`DNA of resilient\` or \`family of author\`\n• Ask \`synonyms of happy\` or \`examples of prompt\`\n• For open chat or live news, tap **⚙️** to add a free Gemini/Groq key, or use the **Gemini / ChatGPT / Meta AI** links below!`,
+      actions: []
     };
   }
 
-  if (entry) {
-    const topMeanings = (entry.m || []).slice(0, 2).map((m, i) => `${i + 1}. (${m[0]}) ${m[1]}`).join('\n');
-    const syns = (entry.s || []).slice(0, 4).join(', ') || 'none listed';
-    actions.push({ label: `🎮 Practice "${w}"`, run: () => { appApi.goTab('arena'); appApi.playWord(w); } });
+  // 2. Extract the EXACT word/phrase the user asked about (never silently fall back to ctx.word!)
+  let target = null;
+  let implicitCtx = /\b(it|this|this word|current word|its)\b/.test(clean) || /^(explain simple|4 examples|dna|word family|synonyms|antonyms|examples|more examples)$/.test(clean);
+
+  const exactResolved = resolveClickableWord(clean, lex);
+  if (exactResolved && lex[exactResolved]) {
+    target = exactResolved;
+  }
+
+  if (!target) {
+    const patterns = [
+      /(?:meaning|definition|define|explain|describe|dna|root|roots|origin|etymology|synonyms?|antonyms?|opposites?|family|examples?|sentences?|forms?|uses?|usage|about|lookup|open|play|practice)\s+(?:of|for|with|the word|word)?\s*['"]?([a-z][a-z '\-]{0,30})['"]?$/,
+      /^what (?:is|does)\s+(?:the word\s+)?['"]?([a-z][a-z '\-]{0,30})['"]?\s+(?:mean|meaning)/,
+      /^use\s+['"]?([a-z][a-z '\-]{0,30})['"]?\s+in\s+a\s+sentence/
+    ];
+    for (const rx of patterns) {
+      const m = clean.match(rx);
+      if (m && m[1]) {
+        const cand = m[1].trim();
+        const r = resolveClickableWord(cand, lex);
+        if (r && lex[r]) { target = r; break; }
+        // Try first word if trailing filler word remained
+        const firstTok = cand.split(' ')[0];
+        const r1 = resolveClickableWord(firstTok, lex);
+        if (r1 && lex[r1]) { target = r1; break; }
+        // Remember user asked for this unknown word explicitly
+        if (cand.split(' ').length === 1 && cand.length >= 2) {
+          return {
+            text: `I couldn't find **“${cand}”** in the offline dictionary. Double-check the spelling or tap **Gemini / ChatGPT / Meta AI** below with your question copied!`,
+            actions: []
+          };
+        }
+      }
+    }
+  }
+
+  // Fallback token scan for short queries (ignoring common question stop words)
+  if (!target && !implicitCtx) {
+    const stop = new Set(['what','is','are','the','mean','means','meaning','tell','me','about','give','please','word','can','you','how','why','who','when','where','does','do','did','of','for','to','in','on','at','with','and','or','a','an','simple','english','check','my','grammar','very','speaking','daily','sentences','examples','explain','this','that','it','some','any','more','make','use']);
+    const toks = clean.split(' ').filter((t) => t.length >= 2 && !stop.has(t));
+    if (toks.length === 1) {
+      const r = resolveClickableWord(toks[0], lex);
+      if (r && lex[r]) target = r;
+      else {
+        return {
+          text: `I couldn't find **“${toks[0]}”** in the offline dictionary. Check the spelling or tap **Gemini / ChatGPT / Meta AI** below!`,
+          actions: []
+        };
+      }
+    } else if (toks.length >= 2) {
+      // Try 2-word phrasal first (e.g. "look up")
+      const pair = resolveClickableWord(`${toks[0]} ${toks[1]}`, lex);
+      if (pair && lex[pair]) target = pair;
+    }
+  }
+
+  const w = target || (implicitCtx ? ctx.word : null);
+  const entry = w ? (lex[w] || appApi.getEntry(w)) : null;
+
+  if (!w || !entry) {
     return {
-      text: `Here is a quick breakdown for **${w}** (Offline WordNet Tutor):\n${topMeanings}\n**Closest words:** ${syns}\n\n💡 *Tip: Tap **⚙️** to connect a free Gemini / Groq key, or tap **Gemini / ChatGPT / Meta AI** below to open them directly with your question copied!*`,
+      text: `In **Offline Tutor** mode I can look up any of **60,791+ English words & phrasals**. Try typing a word directly (like \`go\`, \`come\`, \`look up\`, \`prototype\`), or tap **Gemini / ChatGPT / Meta AI** below for open conversation!`,
+      actions: []
+    };
+  }
+
+  const dna = analyzeWordDNA(w, lex);
+  const fam = findWordFamily(w, appApi.getVocab());
+  actions.push({ label: `🔍 Open "${w}"`, run: () => { appApi.goTab('pulse'); appApi.openWord(w); } });
+  actions.push({ label: `🎮 Play "${w}"`, run: () => { appApi.goTab('arena'); appApi.playWord(w); } });
+
+  if (/family|root|dna|prefix|suffix|origin|etymology/.test(clean)) {
+    const parts = [
+      dna.prefix ? `Prefix \`${dna.prefix.part}\` (${dna.prefix.meaning})` : null,
+      `Root \`${dna.core.part}\` (${dna.core.meaning})`,
+      dna.suffix ? `Suffix \`${dna.suffix.part}\` (${dna.suffix.meaning})` : null
+    ].filter(Boolean).join(' + ');
+    const etymLine = entry.e ? `\n**Origin:** ${entry.e}` : '';
+    const famLine = fam.members.length ? `\n**Word Family:** ${fam.members.slice(0, 6).join(', ')}` : '';
+    return {
+      text: `**Word DNA for “${w}”:** ${parts}.${etymLine}${famLine}`,
       actions
     };
   }
-  return { text: `I'm in **Offline WordNet Tutor** mode. Ask about any word like **${w}**, or configure a free AI provider in **⚙️ AI Settings**!`, actions };
+
+  if (/synonym|closest|similar/.test(clean)) {
+    const syns = (entry.s || []).join(', ') || 'none listed offline';
+    return { text: `**Synonyms for “${w}”:** ${syns}`, actions };
+  }
+  if (/antonym|opposite/.test(clean)) {
+    const ants = (entry.a || []).join(', ') || 'no single strict antonym listed offline';
+    return { text: `**Antonyms for “${w}”:** ${ants}`, actions };
+  }
+
+  if (/example|sentence/.test(clean)) {
+    const exs = [];
+    for (const m of (entry.m || [])) {
+      for (const ex of (m[2] || [])) {
+        if (!exs.includes(ex)) exs.push(`• “${ex}”`);
+        if (exs.length >= 4) break;
+      }
+      if (exs.length >= 4) break;
+    }
+    return {
+      text: exs.length
+        ? `**Verified examples for “${w}”:**\n${exs.join('\n')}`
+        : `No verified example sentence is stored for **“${w}”** yet. Tap **Gemini / ChatGPT / Meta AI** below for custom sentences!`,
+      actions
+    };
+  }
+
+  const topMeanings = (entry.m || []).slice(0, 3).map((m, i) => {
+    const tag = m[3]?.length ? ` [${m[3].join(', ')}]` : '';
+    const ex = m[2]?.[0] ? `\n   “${m[2][0]}”` : '';
+    return `${i + 1}. **(${m[0]}${tag})** ${m[1]}${ex}`;
+  }).join('\n');
+  const syns = (entry.s || []).slice(0, 4).join(', ') || 'none listed';
+  const ants = (entry.a || []).slice(0, 3).join(', ');
+  return {
+    text: `**${w}** (${(entry.p || []).join(' · ')})\n${topMeanings}\n**Closest:** ${syns}${ants ? ` · **Opposite:** ${ants}` : ''}`,
+    actions
+  };
 }
 
 async function callLLM(cfg, userText, ctx, history) {
