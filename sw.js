@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lexispark-v14';
+const CACHE_NAME = 'lexispark-v15';
 const ASSETS = [
   './',
   './index.html',
@@ -23,8 +23,8 @@ const ASSETS = [
   './js/sfx.js',
   './js/db.js',
   './js/morphology.js',
-  './js/ai-chat.js?v=14',
-  './js/app.js?v=14',
+  './js/ai-chat.js?v=15',
+  './js/app.js?v=15',
   './data/affixes.json?v=11',
   './data/phrases.json?v=11',
   './data/lexicon-50k.json?v=11'

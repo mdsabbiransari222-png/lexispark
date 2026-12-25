@@ -5,7 +5,7 @@ import {
   getIdiomVisualSVG, getCollocations, getDifficultyTier, getSimpleSnapPhrases,
   simplifyMeaningText, normalizeQueryTokens, resolveClickableWord, getBundledAiImage, AI_ZONE_IMAGES
 } from './morphology.js';
-import { initAIChat } from './ai-chat.js?v=14';
+import { initAIChat } from './ai-chat.js?v=15';
 
 let lexiconMap = {};
 let vocabKeys = [];
@@ -87,7 +87,7 @@ function initPWAInstall() {
 
 function registerSW() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=14').catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=15').catch(() => {});
   }
 }
 
@@ -453,6 +453,20 @@ async function handleSearchInput(raw) {
     return;
   }
 
+  // 2.5 Short multi-word idiom / phrasal verb? Try Wiktionary live BEFORE splitting into a single word!
+  const wordParts = q.replace(/[^a-z\s'-]/g, '').trim().split(/\s+/).filter(Boolean);
+  if (navigator.onLine && wordParts.length >= 2 && wordParts.length <= 5 && !/[.?!]/.test(raw)) {
+    $('sentenceNoticeText').innerHTML = `🌐 Checking online Wiktionary for phrase <strong>“${escHtml(q)}”</strong>...`;
+    $('sentenceNotice').classList.remove('hidden');
+    const livePhrase = await fetchOnlinePhraseOrWord(q);
+    if (livePhrase) {
+      $('sentenceNoticeText').innerHTML = `✓ Found <strong>“${escHtml(q)}”</strong> online &amp; saved offline for both Pulse &amp; Idioms!`;
+      await lookupWord(q, true);
+      renderIdioms($('idiomSearchInput')?.value || '');
+      return;
+    }
+  }
+
   // 3. Sentence extraction: pick longest known word in sentence
   let target = q;
   if (q.includes(' ')) {
@@ -503,13 +517,15 @@ async function fetchOnlinePhraseOrWord(rawQuery) {
           }
         }
         if (meanings.length) {
+          const isIdiom = meanings.some((m) => /\bidiomatic\b|\bfigurative\b/i.test(m[1]));
+          const label = isIdiom ? 'Idiom' : (pos[0] || 'Phrasal / Phrase');
           const entry = { p: pos, c: q.includes(' ') ? 'communication' : 'general', m: meanings, s: [], a: [], src: 'Wiktionary Live API (Saved Offline)' };
           lexiconMap[q] = entry;
           await db.put('words', { w: q, d: entry });
           if (q.includes(' ') && !phrasesList.some((p) => p.phrase.toLowerCase() === q)) {
             phrasesList.unshift({
               phrase: q,
-              type: pos[0] || 'Idiom / Phrase',
+              type: label,
               source: 'Wiktionary Live (Saved Offline)',
               meanings: meanings.slice(0, 4).map((m, i) => ({
                 rank: i + 1,

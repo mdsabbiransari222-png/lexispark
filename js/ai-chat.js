@@ -207,14 +207,17 @@ export function initAIChat(appApi) {
     msgsBox.scrollTop = msgsBox.scrollHeight;
 
     try {
+      const t0 = performance.now();
       const res = await callLLM(cfg, text, ctx, history);
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
       typingEl.remove();
       history.push({ role: 'user', text }, { role: 'assistant', text: res.text });
       if (history.length > 12) history.splice(0, 2);
 
       const extraActions = extractWordTags(res.text, appApi);
       SFX.click();
-      appendMsg('ai', res.text.replace(/\[(OPEN|ARENA|IDIOMS):[^\]]+\]/g, '').trim(), [...navActions, ...extraActions], res.sources || []);
+      const suffix = res.modelUsed ? `\n⚡ \`${res.modelUsed} · ${secs}s\`` : `\n⚡ \`${secs}s\``;
+      appendMsg('ai', res.text.replace(/\[(OPEN|ARENA|IDIOMS):[^\]]+\]/g, '').trim() + suffix, [...navActions, ...extraActions], res.sources || []);
     } catch (err) {
       typingEl.remove();
       SFX.error();
@@ -416,21 +419,24 @@ async function callLLM(cfg, userText, ctx, history) {
     return { text: data.text, sources: data.sources || [] };
   }
 
-  const sysPrompt = `You are Spark AI, a versatile, helpful AI assistant built inside the LEXISPARK app.
-You can answer ANY question the user asks — English speaking practice, grammar correction, vocabulary, coding, science, general advice, or current news — clearly and concisely.
-Current app context: tab="${ctx.tab}", active word="${ctx.word}" (${ctx.summary}).
-When recommending a specific vocabulary word to open or practice in LexiSpark, optionally include [OPEN:word] or [ARENA:word] at the end.`;
+  const sysPrompt = `You are Spark AI inside LEXISPARK. Answer ANY question (English speaking, grammar, vocabulary, coding, general advice, news) clearly and concisely (keep replies focused and under 140 words unless asked for detail). Context: tab="${ctx.tab}", word="${ctx.word}" (${ctx.summary}). Optionally append [OPEN:word] or [ARENA:word] when helpful.`;
 
   if (cfg.provider === 'gemini') {
     const contents = [
       ...history.map((h) => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }] })),
       { role: 'user', parts: [{ text: userText }] }
     ];
+    // Smart-gate Google Search grounding so normal chat/vocab replies stay blazing fast!
+    const needsLiveWeb = cfg.webSearch !== false && /\b(news|today|latest|current|weather|score|price|2025|2026|now|recent|live|who won|stock|headline|yesterday|tomorrow)\b/i.test(userText);
     const tryModels = [...new Set([sanitizeModelForProvider('gemini', cfg.model), 'gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'])];
     let lastErr = 'Unknown error';
     for (const modelId of tryModels) {
-      for (const useSearch of (cfg.webSearch !== false ? [true, false] : [false])) {
-        const body = { systemInstruction: { parts: [{ text: sysPrompt }] }, contents };
+      for (const useSearch of (needsLiveWeb ? [true, false] : [false])) {
+        const body = {
+          systemInstruction: { parts: [{ text: sysPrompt }] },
+          contents,
+          generationConfig: { maxOutputTokens: 420 }
+        };
         if (useSearch) body.tools = [{ google_search: {} }];
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`, {
           method: 'POST',
@@ -442,7 +448,7 @@ When recommending a specific vocabulary word to open or practice in LexiSpark, o
           const cand = data?.candidates?.[0];
           const text = cand?.content?.parts?.map((p) => p.text).filter(Boolean).join('') || 'No response received.';
           const sources = (cand?.groundingMetadata?.groundingChunks || []).map((c) => c.web).filter((w) => w && w.uri);
-          return { text, sources };
+          return { text, sources, modelUsed: useSearch ? `${modelId}+web` : modelId };
         }
         lastErr = data?.error?.message || `HTTP ${res.status}`;
         if (res.status === 401 || res.status === 403 || /api key/i.test(lastErr)) throw new Error(lastErr);
@@ -483,7 +489,7 @@ When recommending a specific vocabulary word to open or practice in LexiSpark, o
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
-      return { text: data?.choices?.[0]?.message?.content || 'No response received.', sources: [] };
+      return { text: data?.choices?.[0]?.message?.content || 'No response received.', sources: [], modelUsed: modelId };
     }
     lastErr = data?.error?.message || `HTTP ${res.status}`;
     if (res.status === 401 || res.status === 403) throw new Error(lastErr);
@@ -504,7 +510,7 @@ When recommending a specific vocabulary word to open or practice in LexiSpark, o
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
-          return { text: data?.choices?.[0]?.message?.content || 'No response received.', sources: [] };
+          return { text: data?.choices?.[0]?.message?.content || 'No response received.', sources: [], modelUsed: liveChat[0] };
         }
         lastErr = data?.error?.message || `HTTP ${res.status}`;
       }
