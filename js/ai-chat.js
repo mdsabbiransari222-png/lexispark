@@ -6,7 +6,7 @@ const PROVIDERS = {
   local: { name: 'Built-in Offline Tutor (60k+)', needsKey: false, defaultModel: 'wiktionary-60k', keyUrl: '' },
   server: { name: 'Hosted Cloud Proxy (/api/chat)', needsKey: false, defaultModel: 'server-auto', keyUrl: '' },
   gemini: { name: 'Google Gemini (Free Tier + News)', needsKey: true, defaultModel: 'gemini-helium', keyUrl: 'https://aistudio.google.com/apikey' },
-  groq: { name: 'Meta Llama via Groq (Free Tier)', needsKey: true, defaultModel: 'llama-3.3-70b-versatile', keyUrl: 'https://console.groq.com/keys' },
+  groq: { name: 'Groq Cloud (Free Tier)', needsKey: true, defaultModel: 'openai/gpt-oss-120b', keyUrl: 'https://console.groq.com/keys' },
   openrouter: { name: 'OpenRouter (:free models)', needsKey: true, defaultModel: 'meta-llama/llama-3.3-70b-instruct:free', keyUrl: 'https://openrouter.ai/keys' },
   ollama: { name: 'Local Ollama (Free & Offline)', needsKey: false, defaultModel: 'llama3.2', keyUrl: '' }
 };
@@ -470,8 +470,8 @@ When recommending a specific vocabulary word to open or practice in LexiSpark, o
   ];
 
   const primaryModel = sanitizeModelForProvider(cfg.provider, cfg.model);
-  const fallbacks = cfg.provider === 'groq'
-    ? [...new Set([primaryModel, 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'])]
+  let fallbacks = cfg.provider === 'groq'
+    ? [...new Set([primaryModel, 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'])]
     : [primaryModel];
 
   let lastErr = 'Unknown error';
@@ -487,6 +487,28 @@ When recommending a specific vocabulary word to open or practice in LexiSpark, o
     }
     lastErr = data?.error?.message || `HTTP ${res.status}`;
     if (res.status === 401 || res.status === 403) throw new Error(lastErr);
+  }
+  // Auto-discover active Groq chat model if preset list returns 404
+  if (cfg.provider === 'groq') {
+    try {
+      const mRes = await fetch('https://api.groq.com/openai/v1/models', { headers });
+      const mData = await mRes.json().catch(() => ({}));
+      const liveChat = (mData?.data || []).map((m) => m.id).filter((id) =>
+        id && !/whisper|guard|orpheus|tts|embed|audio/i.test(id)
+      );
+      if (liveChat.length) {
+        const res = await fetch(endpoints.groq, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ model: liveChat[0], messages })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          return { text: data?.choices?.[0]?.message?.content || 'No response received.', sources: [] };
+        }
+        lastErr = data?.error?.message || `HTTP ${res.status}`;
+      }
+    } catch {}
   }
   throw new Error(lastErr);
 }

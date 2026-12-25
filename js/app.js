@@ -5,7 +5,7 @@ import {
   getIdiomVisualSVG, getCollocations, getDifficultyTier, getSimpleSnapPhrases,
   simplifyMeaningText, normalizeQueryTokens, resolveClickableWord, getBundledAiImage, AI_ZONE_IMAGES
 } from './morphology.js';
-import { initAIChat } from './ai-chat.js?v=13';
+import { initAIChat } from './ai-chat.js?v=14';
 
 let lexiconMap = {};
 let vocabKeys = [];
@@ -87,7 +87,7 @@ function initPWAInstall() {
 
 function registerSW() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=13').catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=14').catch(() => {});
   }
 }
 
