@@ -1,33 +1,41 @@
-// Word DNA (Verified Root Definitions + Bound Latin/Greek Roots), Word Family, 110+ Irregular Verbs & Visuals
+// Word DNA (Wiktionary Affixes + Verified Roots), Word Family, 110+ Irregular Verbs, Plain Summaries & Visuals
+
+let WIKTIONARY_AFFIXES = { prefixes: {}, suffixes: {} };
+export function setAffixDictionary(data) {
+  if (data && data.prefixes && data.suffixes) WIKTIONARY_AFFIXES = data;
+}
 
 const PREFIXES = [
-  ['un', '“not” / opposite'],
-  ['in', '“not” / into'],
-  ['im', '“not” (before b, m, p)'],
-  ['il', '“not” (before l)'],
-  ['ir', '“not” (before r)'],
-  ['dis', '“not” / apart / reverse'],
-  ['mis', '“wrongly” / badly'],
-  ['re', '“again” / back'],
-  ['pre', '“before”'],
-  ['post', '“after”'],
-  ['sub', '“under” / below'],
-  ['super', '“above” / beyond'],
-  ['inter', '“between” / among'],
-  ['trans', '“across” / change'],
-  ['over', '“too much” / above'],
-  ['under', '“beneath” / too little'],
-  ['anti', '“against”'],
-  ['auto', '“self”'],
-  ['bio', '“life” / living'],
-  ['tele', '“far / distant”'],
-  ['micro', '“tiny / small”'],
+  ['proto', '“first / original / earliest form”'],
+  ['pseudo', '“false / pretend”'],
+  ['micro', '“tiny / very small”'],
   ['macro', '“large / big”'],
   ['multi', '“many”'],
+  ['super', '“above / beyond”'],
+  ['inter', '“between / among”'],
+  ['trans', '“across / change”'],
+  ['under', '“beneath / too little”'],
+  ['over', '“too much / above”'],
+  ['anti', '“against”'],
+  ['auto', '“self”'],
+  ['tele', '“far / distant”'],
+  ['semi', '“half / partly”'],
+  ['mono', '“one / single”'],
+  ['poly', '“many”'],
+  ['post', '“after”'],
+  ['pre', '“before”'],
+  ['sub', '“under / below”'],
+  ['mis', '“wrongly / badly”'],
+  ['dis', '“not / apart / reverse”'],
   ['non', '“not”'],
+  ['bio', '“life / living”'],
+  ['un', '“not / opposite”'],
+  ['in', '“not / into”'],
+  ['im', '“not (before b, m, p)”'],
+  ['il', '“not (before l)”'],
+  ['ir', '“not (before r)”'],
+  ['re', '“again / back”'],
   ['co', '“together / with”'],
-  ['con', '“together / thoroughly”'],
-  ['com', '“together / with”'],
   ['ex', '“out / former”'],
   ['de', '“down / away / undo”']
 ];
@@ -68,8 +76,8 @@ const SUFFIXES = [
   ['ly', '“in a … manner”']
 ];
 
-// Classical bound Latin/Greek roots so broken pieces ALWAYS show a real meaning!
 const BOUND_ROOTS = [
+  ['type', 'Greek typos — “model, pattern, stamp, or kind”'],
   ['sil', 'Latin salire — “leap, jump, or spring” (bounce back)'],
   ['sal', 'Latin salire — “leap, jump, or spring”'],
   ['comprehend', '“grasp together / fully understand”'],
@@ -186,54 +194,148 @@ const BOUND_ROOTS = [
 ];
 
 const DNA_OVERRIDES = {
+  prototype: {
+    prefix: { part: 'proto-', meaning: '“first, earliest, or original” (Greek prōtos)' },
+    core: { part: 'type', meaning: '“model, pattern, or example” (so together: first original model!)' },
+    suffix: null,
+    summary: 'First original working model'
+  },
   resilient: {
     prefix: { part: 're-', meaning: '“back / again”' },
-    core: { part: 'sil (salire)', meaning: 'Latin salire — “leap, jump, or spring” (so together: springing back!)' },
-    suffix: { part: '-ient', meaning: '“having the quality of / tending to”' }
+    core: { part: 'sil (salire)', meaning: 'Latin salire — “leap, jump, or spring” (together: springing back!)' },
+    suffix: { part: '-ient', meaning: '“having the quality of / tending to”' },
+    summary: 'Bouncing back quickly'
   },
   authoritative: {
     prefix: null,
-    core: { part: 'author', meaning: 'Someone who originates, creates, or is a trusted source' },
-    suffix: { part: '-itative', meaning: '“having the power or quality of” (via authority)' }
+    core: { part: 'author', meaning: 'Creator, originator, or trusted expert' },
+    suffix: { part: '-itative', meaning: '“having the power or quality of”' },
+    summary: 'Trusted with strong authority'
   },
   authoritarian: {
     prefix: null,
     core: { part: 'author', meaning: 'Creator, origin, or commanding ruler' },
-    suffix: { part: '-itarian', meaning: '“person or system favoring strict obedience”' }
+    suffix: { part: '-itarian', meaning: '“person or system favoring strict obedience”' },
+    summary: 'Demanding strict obedience'
   },
   authority: {
     prefix: null,
     core: { part: 'author', meaning: 'Originator or trusted source' },
-    suffix: { part: '-ity', meaning: '“state, condition, or power of being”' }
+    suffix: { part: '-ity', meaning: '“state, condition, or power of being”' },
+    summary: 'Power to make decisions'
   },
   authorship: {
     prefix: null,
     core: { part: 'author', meaning: 'Writer or creator of a work' },
-    suffix: { part: '-ship', meaning: '“role, status, or craft of”' }
+    suffix: { part: '-ship', meaning: '“role, status, or craft of”' },
+    summary: 'State of being the writer'
   },
   unforgettable: {
     prefix: { part: 'un-', meaning: '“not” / impossible to' },
     core: { part: 'forget', meaning: 'Fail to remember or lose from memory' },
-    suffix: { part: '-able', meaning: '“capable of being”' }
+    suffix: { part: '-able', meaning: '“capable of being”' },
+    summary: 'Impossible to forget'
   },
   incomprehensible: {
     prefix: { part: 'in-', meaning: '“not” / opposite' },
     core: { part: 'comprehend', meaning: 'Grasp together / fully understand' },
-    suffix: { part: '-ible', meaning: '“capable of being”' }
+    suffix: { part: '-ible', meaning: '“capable of being”' },
+    summary: 'Impossible to understand'
   },
   misunderstand: {
     prefix: { part: 'mis-', meaning: '“wrongly / badly”' },
-    core: { part: 'understand', meaning: 'Know and comprehend the meaning of something' },
-    suffix: null
+    core: { part: 'understand', meaning: 'Know and grasp the meaning of something' },
+    suffix: null,
+    summary: 'Understand in the wrong way'
   },
   gratitude: {
     prefix: null,
     core: { part: 'grat (gratus)', meaning: 'Latin gratus — “pleasing, thankful, or grateful”' },
-    suffix: { part: '-itude', meaning: '“state or feeling of being”' }
+    suffix: { part: '-itude', meaning: '“state or feeling of being”' },
+    summary: 'Feeling deeply thankful'
   }
 };
 
-// 100+ common English irregular verbs (with US/UK differences)
+// Simple everyday 2-5 word meanings for Quick Snap (no technical jargon!)
+const SIMPLE_SNAP_OVERRIDES = {
+  dog: ['Friendly pet animal', 'Loyal four-legged companion', 'Domesticated barking animal'],
+  cat: ['Small furry pet animal', 'Playful house feline', 'Animal that purrs and meows'],
+  apple: ['Sweet crisp red/green fruit', 'Healthy everyday tree fruit', 'Popular crunchy snack'],
+  prototype: ['First original working model', 'Early test sample of something', 'Standard pattern to copy'],
+  prompt: ['Cause someone to act', 'Right on time; quick', 'Helpful cue or reminder'],
+  resilient: ['Quick to bounce back', 'Strong after hard times', 'Flexible and recovers fast'],
+  get: ['Receive or obtain something', 'Become or change state', 'Arrive, move, or understand'],
+  'look up': ['Search for information', 'Check a word or fact', 'Start getting better'],
+  'look into': ['Check or study carefully', 'Investigate a problem'],
+  'look forward': ['Feel excited for later', 'Wait happily for something'],
+  in: ['Inside a space or place', 'During a time period', 'Wearing or using something'],
+  on: ['Resting atop a surface', 'Happening on a specific day', 'Active or turned on'],
+  but: ['Shows contrast or difference', 'Except for; only']
+};
+
+export function simplifyMeaningText(raw) {
+  let txt = (raw || '').replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+  txt = txt.replace(/^a member of the genus \w+/i, 'a type of animal');
+  txt = txt.replace(/^someone who /i, 'person who ');
+  txt = txt.replace(/^something that /i, 'thing that ');
+  const firstPart = txt.split(';')[0].trim();
+  const words = firstPart.split(' ').slice(0, 7).join(' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export function getSimpleSnapPhrases(word, entry) {
+  const w = word.toLowerCase();
+  if (SIMPLE_SNAP_OVERRIDES[w]) return SIMPLE_SNAP_OVERRIDES[w];
+  const rawSenses = (entry?.m || []).slice(0, 3).map((m) => simplifyMeaningText(m[1])).filter(Boolean);
+  const unique = [...new Set(rawSenses)];
+  return unique.length ? unique : [`Meaning of ${word}`];
+}
+
+// Normalize inflections in searches like "looking forward" -> "look forward"
+const INFLECTION_STEMS = {
+  looking: 'look', looked: 'look', looks: 'look',
+  getting: 'get', got: 'get', gotten: 'get', gets: 'get',
+  giving: 'give', gave: 'give', given: 'give', gives: 'give',
+  breaking: 'break', broke: 'break', broken: 'break', breaks: 'break',
+  taking: 'take', took: 'take', taken: 'take', takes: 'take',
+  making: 'make', made: 'make', makes: 'make',
+  putting: 'put', puts: 'put',
+  running: 'run', ran: 'run', runs: 'run',
+  coming: 'come', came: 'come', comes: 'come',
+  going: 'go', went: 'go', gone: 'go', goes: 'go',
+  figuring: 'figure', figured: 'figure', figures: 'figure',
+  hanging: 'hang', hung: 'hang', hangs: 'hang',
+  calling: 'call', called: 'call', calls: 'call',
+  spilling: 'spill', spilled: 'spill', spilt: 'spill',
+  hitting: 'hit', hits: 'hit'
+};
+
+export function normalizeQueryTokens(q) {
+  return (q || '').toLowerCase().trim().split(/\s+/).map((t) => INFLECTION_STEMS[t] || t).join(' ');
+}
+
+export function resolveClickableWord(rawToken, lexiconMap) {
+  const multi = (rawToken || '').toLowerCase().trim().replace(/[^a-z'\s-]/g, '').replace(/\s+/g, ' ');
+  if (!multi) return null;
+  if (lexiconMap[multi]) return multi;
+  const w = multi.replace(/[^a-z']/g, '');
+  if (!w) return null;
+  if (lexiconMap[w]) return w;
+  if (INFLECTION_STEMS[w] && lexiconMap[INFLECTION_STEMS[w]]) return INFLECTION_STEMS[w];
+  for (const suf of ['ies', 'ied', 'ing', 'es', 'ed', 'ly', 's']) {
+    if (w.endsWith(suf) && w.length - suf.length >= 2) {
+      let base = w.slice(0, w.length - suf.length);
+      if (suf === 'ies' || suf === 'ied') base += 'y';
+      if (lexiconMap[base]) return base;
+      if (lexiconMap[base + 'e']) return base + 'e';
+      if (base.length >= 3 && base.slice(-1) === base.slice(-2, -1) && lexiconMap[base.slice(0, -1)]) {
+        return base.slice(0, -1);
+      }
+    }
+  }
+  return null;
+}
+
 const IRREGULAR_ROWS = [
   ['arise','arises','arising','arose','arisen'],['awake','awakes','awaking','awoke','awoken'],
   ['be','is/are','being','was/were','been'],['bear','bears','bearing','bore','borne'],
@@ -346,18 +448,18 @@ for (const [b, s, ing, p2, p3] of IRREGULAR_ROWS) {
 }
 
 function lookupCoreMeaning(stem, lexiconMap) {
+  if (SIMPLE_SNAP_OVERRIDES[stem]?.[0]) return SIMPLE_SNAP_OVERRIDES[stem][0];
   if (lexiconMap && lexiconMap[stem]?.m?.[0]?.[1]) {
-    return lexiconMap[stem].m[0][1];
+    return simplifyMeaningText(lexiconMap[stem].m[0][1]);
   }
   for (const [r, desc] of BOUND_ROOTS) {
-    if (stem === r || stem.includes(r)) {
+    if (stem === r || (stem.length >= 4 && r.length >= 4 && stem.includes(r))) {
       return desc;
     }
   }
   return null;
 }
 
-// Guarantees EVERY broken piece (Prefix, Core, Suffix) has an accurate, clear definition!
 export function analyzeWordDNA(word, lexiconMap = null) {
   const w = word.toLowerCase();
   if (DNA_OVERRIDES[w]) return DNA_OVERRIDES[w];
@@ -369,7 +471,8 @@ export function analyzeWordDNA(word, lexiconMap = null) {
   if (w.length >= 5) {
     for (const [p, meaning] of PREFIXES) {
       if (w.startsWith(p) && w.length - p.length >= 3) {
-        prefix = { part: p + '-', meaning };
+        const wiktMeaning = WIKTIONARY_AFFIXES.prefixes[p + '-'];
+        prefix = { part: p + '-', meaning: wiktMeaning ? `${meaning} (${wiktMeaning.slice(0, 60)})` : meaning };
         core = w.slice(p.length);
         break;
       }
@@ -379,17 +482,15 @@ export function analyzeWordDNA(word, lexiconMap = null) {
   if (core.length >= 5) {
     for (const [s, meaning] of SUFFIXES) {
       if (core.endsWith(s) && core.length - s.length >= 3) {
-        suffix = { part: '-' + s, meaning };
+        const wiktMeaning = WIKTIONARY_AFFIXES.suffixes['-' + s];
+        suffix = { part: '-' + s, meaning: wiktMeaning ? `${meaning} (${wiktMeaning.slice(0, 60)})` : meaning };
         core = core.slice(0, core.length - s.length);
         break;
       }
     }
   }
 
-  // Check if remaining core has a real English or Latin/Greek root meaning
   let coreMeaning = (prefix || suffix) ? lookupCoreMeaning(core, lexiconMap) : null;
-
-  // Handle silent-e drop (e.g. create + ive -> creat + ive -> try core + 'e')
   if (!coreMeaning && (prefix || suffix)) {
     const withE = core + 'e';
     const eMeaning = lookupCoreMeaning(withE, lexiconMap);
@@ -399,23 +500,27 @@ export function analyzeWordDNA(word, lexiconMap = null) {
     }
   }
 
-  // If splitting produced an unknown fragment (e.g. random slice), do NOT show fake unknown pieces—show whole verified word!
   if ((prefix || suffix) && !coreMeaning) {
     const fullRoot = lookupCoreMeaning(w, lexiconMap);
+    const simple = SIMPLE_SNAP_OVERRIDES[w]?.[0] || (lexiconMap?.[w]?.m?.[0]?.[1] ? simplifyMeaningText(lexiconMap[w].m[0][1]) : 'Core word meaning');
     return {
       prefix: null,
-      core: { part: w, meaning: fullRoot || 'Whole root word (see ranked meanings below)' },
-      suffix: null
+      core: { part: w, meaning: fullRoot || simple || 'Core root word' },
+      suffix: null,
+      summary: simple
     };
   }
 
+  const entryDef = lexiconMap?.[w]?.m?.[0]?.[1];
+  const simpleDef = SIMPLE_SNAP_OVERRIDES[w]?.[0] || (entryDef ? simplifyMeaningText(entryDef) : null);
   return {
     prefix,
     core: {
       part: core,
-      meaning: coreMeaning || lookupCoreMeaning(w, lexiconMap) || 'Core lexical root (see meanings below)'
+      meaning: coreMeaning || simpleDef || 'Core root word'
     },
-    suffix
+    suffix,
+    summary: simpleDef || `Built around "${core}"`
   };
 }
 
@@ -427,10 +532,10 @@ export function findWordFamily(word, vocabKeys) {
   if (root.length < 4) return { root: w, members: [] };
 
   const family = [];
-  const prefixVariants = ['un', 'in', 'im', 're', 'dis', 'mis', 'non', 'over', 'under'];
+  const prefixVariants = ['un', 'in', 'im', 're', 'dis', 'mis', 'non', 'over', 'under', 'proto'];
   for (let i = 0; i < vocabKeys.length; i++) {
     const k = vocabKeys[i];
-    if (k === w || k.length < root.length) continue;
+    if (k === w || k.includes(' ') || k.length < root.length) continue;
     const isDirectStem = k.startsWith(root);
     const isPrefixedStem = prefixVariants.some((p) => k.startsWith(p + root));
     if (isDirectStem || isPrefixedStem) {
@@ -445,7 +550,7 @@ export function findWordFamily(word, vocabKeys) {
 export function getVerbForms(word, posList = []) {
   const w = word.toLowerCase();
   if (IRREGULAR_VERBS[w]) return IRREGULAR_VERBS[w];
-  if (posList[0] !== 'verb') return null;
+  if (posList[0] !== 'verb' || w.includes(' ')) return null;
 
   const s = w.endsWith('s') || w.endsWith('x') || w.endsWith('ch') || w.endsWith('sh') ? w + 'es'
     : (w.endsWith('y') && !/[aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's');
@@ -471,25 +576,35 @@ export function getAnimatedCoreVisualSVG(word, entry, cachedImageUrl = null) {
   const w = word.toLowerCase();
   const cat = entry?.c || 'general';
   const pos = (entry?.p?.[0] || 'word').toLowerCase();
-  const shortDef = (entry?.m?.[0]?.[1] || '').split(';')[0].slice(0, 42);
+  const shortDef = simplifyMeaningText(entry?.m?.[0]?.[1] || '');
 
   if (cachedImageUrl) {
     return `<div style="display:flex;align-items:center;gap:14px;justify-content:center;flex-wrap:wrap;">
       <img src="${cachedImageUrl}" alt="${word}" style="width:128px;height:128px;object-fit:cover;border-radius:16px;border:2px solid rgba(99,102,241,0.5);box-shadow:0 8px 24px rgba(0,0,0,0.28);" />
       <div style="text-align:left;max-width:210px;">
         <div style="font-size:18px;font-weight:800;">${word}</div>
-        <div style="font-size:12px;color:var(--muted);margin-top:4px;">${shortDef}${shortDef.length >= 42 ? '…' : ''}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px;">${shortDef}</div>
       </div>
     </div>`;
+  }
+
+  if (w === 'prototype') {
+    return `<svg viewBox="0 0 380 140" style="width:100%;height:135px;">
+      <rect x="30" y="14" width="320" height="108" rx="18" fill="#6366f1" fill-opacity="0.12" stroke="#6366f1" stroke-opacity="0.45"/>
+      <polygon points="120,44 155,28 190,44 190,82 155,98 120,82" fill="#38bdf8" fill-opacity="0.25" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3">
+        <animate attributeName="stroke-dashoffset" values="0;16" dur="2s" repeatCount="indefinite"/>
+      </polygon>
+      <path d="M204 62 L226 62 M218 55 L228 62 L218 69" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round"/>
+      <polygon points="240,44 275,28 310,44 310,82 275,98 240,82" fill="#10b981" fill-opacity="0.28" stroke="#10b981" stroke-width="2"/>
+      <text x="190" y="114" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">prototype · First Original Model → Final Product</text>
+    </svg>`;
   }
 
   if (w === 'apple') {
     return `<svg viewBox="0 0 380 140" style="width:100%;height:135px;">
       <defs>
         <radialGradient id="appleGrad" cx="38%" cy="35%" r="65%">
-          <stop offset="0%" stop-color="#fca5a5"/>
-          <stop offset="35%" stop-color="#ef4444"/>
-          <stop offset="100%" stop-color="#991b1b"/>
+          <stop offset="0%" stop-color="#fca5a5"/><stop offset="35%" stop-color="#ef4444"/><stop offset="100%" stop-color="#991b1b"/>
         </radialGradient>
       </defs>
       <g><animateTransform attributeName="transform" type="rotate" values="-3 190 70; 3 190 70; -3 190 70" dur="2.6s" repeatCount="indefinite"/>
@@ -510,11 +625,10 @@ export function getAnimatedCoreVisualSVG(word, entry, cachedImageUrl = null) {
         <circle cx="190" cy="62" r="34" fill="#f59e0b" stroke="#92400e" stroke-width="2.5"/>
         <circle cx="177" cy="56" r="4.5" fill="#1e293b"/><circle cx="203" cy="56" r="4.5" fill="#1e293b"/>
         <circle cx="178.5" cy="54.5" r="1.5" fill="#fff"/><circle cx="204.5" cy="54.5" r="1.5" fill="#fff"/>
-        <ellipse cx="190" cy="72" rx="15" ry="11" fill="#fde68a"/>
-        <ellipse cx="190" cy="68" rx="6" ry="4" fill="#1e293b"/>
+        <ellipse cx="190" cy="72" rx="15" ry="11" fill="#fde68a"/><ellipse cx="190" cy="68" rx="6" ry="4" fill="#1e293b"/>
         <path d="M185 78 Q190 92 195 78 Z" fill="#fb7185"/>
       </g>
-      <text x="190" y="126" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">dog · Domesticated Canine Animal</text>
+      <text x="190" y="126" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">dog · Friendly Pet Animal</text>
     </svg>`;
   }
 
@@ -526,7 +640,7 @@ export function getAnimatedCoreVisualSVG(word, entry, cachedImageUrl = null) {
       <circle cx="178" cy="58" r="4" fill="#0f172a"/><circle cx="202" cy="58" r="4" fill="#0f172a"/>
       <polygon points="186,67 194,67 190,72" fill="#fb7185"/>
       <path d="M148 66 L170 68 M148 73 L170 72 M210 68 L232 66 M210 72 L232 73" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
-      <text x="190" y="126" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">cat · Feline Animal</text>
+      <text x="190" y="126" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">cat · Small Furry Pet</text>
     </svg>`;
   }
 
@@ -537,7 +651,7 @@ export function getAnimatedCoreVisualSVG(word, entry, cachedImageUrl = null) {
       <circle cx="190" cy="54" r="16" fill="#10b981" fill-opacity="0.3" stroke="#10b981" stroke-width="2.5">
         <animateTransform attributeName="transform" type="translate" values="0,20; 0,-8; 0,20" dur="1.7s" repeatCount="indefinite"/>
       </circle>
-      <text x="190" y="108" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">resilient · Bouncing / Springing Back Strong</text>
+      <text x="190" y="108" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">resilient · Bouncing Back Strong</text>
     </svg>`;
   }
 
@@ -576,16 +690,16 @@ export function getAnimatedCoreVisualSVG(word, entry, cachedImageUrl = null) {
   }
 
   const categoryBadges = {
-    animal: { emoji: '🐾', color: '#f59e0b', label: 'Animal / Living Creature' },
-    food: { emoji: '🍎', color: '#ef4444', label: 'Food / Fruit / Nourishment' },
-    plant: { emoji: '🌿', color: '#10b981', label: 'Plant / Botanical' },
-    person: { emoji: '👤', color: '#38bdf8', label: 'Person / Role' },
-    feeling: { emoji: '💛', color: '#ec4899', label: 'Emotion / Feeling' },
-    cognition: { emoji: '🧠', color: '#818cf8', label: 'Thought / Mind / Idea' },
-    communication: { emoji: '💬', color: '#06b6d4', label: 'Speech / Writing' },
-    motion: { emoji: '⚡', color: '#10b981', label: 'Action / Movement' },
-    artifact: { emoji: '🛠️', color: '#6366f1', label: 'Object / Tool / Structure' },
-    phenomenon: { emoji: '🌦️', color: '#38bdf8', label: 'Nature / Phenomenon' },
+    animal: { emoji: '🐾', color: '#f59e0b', label: 'Animal' },
+    food: { emoji: '🍎', color: '#ef4444', label: 'Food' },
+    plant: { emoji: '🌿', color: '#10b981', label: 'Plant' },
+    person: { emoji: '👤', color: '#38bdf8', label: 'Person' },
+    feeling: { emoji: '💛', color: '#ec4899', label: 'Feeling' },
+    cognition: { emoji: '🧠', color: '#818cf8', label: 'Idea / Concept' },
+    communication: { emoji: '💬', color: '#06b6d4', label: 'Grammar / Speech' },
+    motion: { emoji: '⚡', color: '#10b981', label: 'Action' },
+    artifact: { emoji: '🛠️', color: '#6366f1', label: 'Object' },
+    phenomenon: { emoji: '🌦️', color: '#38bdf8', label: 'Nature' },
     general: { emoji: pos === 'verb' ? '⚡' : pos === 'adj' ? '✨' : '📦', color: '#6366f1', label: pos.toUpperCase() }
   };
   const badge = categoryBadges[cat] || categoryBadges.general;
@@ -597,7 +711,7 @@ export function getAnimatedCoreVisualSVG(word, entry, cachedImageUrl = null) {
     </circle>
     <text x="190" y="61" text-anchor="middle" font-size="26">${badge.emoji}</text>
     <text x="190" y="94" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">${word} · ${badge.label}</text>
-    <text x="190" y="112" text-anchor="middle" fill="currentColor" opacity="0.72" font-size="11">${shortDef}${shortDef.length >= 42 ? '…' : ''}</text>
+    <text x="190" y="112" text-anchor="middle" fill="currentColor" opacity="0.72" font-size="11">${shortDef}</text>
   </svg>`;
 }
 
@@ -646,6 +760,33 @@ export function getIdiomVisualSVG(phrase) {
       <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Friendly Harmony Together</text>
     </svg>`;
   }
+  if (p.includes('look up')) {
+    return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
+      <rect x="10" y="10" width="300" height="90" rx="14" fill="#38bdf8" fill-opacity="0.12" stroke="#38bdf8" stroke-opacity="0.4"/>
+      <circle cx="145" cy="46" r="18" fill="none" stroke="#38bdf8" stroke-width="3"/>
+      <line x1="158" y1="59" x2="176" y2="74" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+      <path d="M195 62 L215 42 M205 42 L215 42 L215 52" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round"/>
+      <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Search Info / Get Better</text>
+    </svg>`;
+  }
+  if (p.includes('look into')) {
+    return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
+      <rect x="10" y="10" width="300" height="90" rx="14" fill="#818cf8" fill-opacity="0.12" stroke="#818cf8" stroke-opacity="0.4"/>
+      <rect x="120" y="28" width="80" height="44" rx="8" fill="#818cf8" fill-opacity="0.2" stroke="#818cf8" stroke-width="2"/>
+      <circle cx="160" cy="50" r="12" fill="none" stroke="#f59e0b" stroke-width="2.5">
+        <animate attributeName="r" values="10;14;10" dur="1.8s" repeatCount="indefinite"/>
+      </circle>
+      <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Examine &amp; Investigate</text>
+    </svg>`;
+  }
+  if (p.includes('look forward')) {
+    return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
+      <rect x="10" y="10" width="300" height="90" rx="14" fill="#10b981" fill-opacity="0.12" stroke="#10b981" stroke-opacity="0.4"/>
+      <rect x="200" y="28" width="44" height="36" rx="6" fill="#6366f1" fill-opacity="0.25" stroke="#6366f1" stroke-width="2"/>
+      <path d="M88 46 L186 46 M176 38 L188 46 L176 54" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round"/>
+      <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Excited for Upcoming Event</text>
+    </svg>`;
+  }
   if (p.includes('give up')) {
     return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
       <rect x="10" y="10" width="300" height="90" rx="14" fill="#f43f5e" fill-opacity="0.12" stroke="#f43f5e" stroke-opacity="0.4"/>
@@ -675,17 +816,9 @@ export function getIdiomVisualSVG(phrase) {
       <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Solve Puzzle / Understand Clearly</text>
     </svg>`;
   }
-  if (p.includes('look forward')) {
-    return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
-      <rect x="10" y="10" width="300" height="90" rx="14" fill="#10b981" fill-opacity="0.12" stroke="#10b981" stroke-opacity="0.4"/>
-      <rect x="200" y="28" width="44" height="36" rx="6" fill="#6366f1" fill-opacity="0.25" stroke="#6366f1" stroke-width="2"/>
-      <path d="M88 46 L186 46 M176 38 L188 46 L176 54" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round"/>
-      <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Excited for Upcoming Event</text>
-    </svg>`;
-  }
   return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
     <rect x="10" y="10" width="300" height="90" rx="14" fill="#6366f1" fill-opacity="0.12" stroke="#6366f1" stroke-opacity="0.4"/>
-    <text x="160" y="50" text-anchor="middle" font-size="22">💬✨</text>
+    <text x="160" y="48" text-anchor="middle" font-size="22">💬✨</text>
     <text x="160" y="76" text-anchor="middle" fill="currentColor" font-size="13" font-weight="800">${phrase}</text>
   </svg>`;
 }
@@ -698,6 +831,8 @@ const COLLOCATION_BANK = {
   afraid: ['afraid of (something)', 'afraid to (do)'],
   good: ['good at (a skill)', 'good for (health)', 'good with (people)'],
   interested: ['interested in (a topic)'],
+  prototype: ['working prototype', 'build a prototype', 'test a prototype', 'early prototype'],
+  prompt: ['prompt reply', 'prompt action', 'prompt someone to act', 'command prompt'],
   author: ['author of (a book)', 'best-selling author', 'lead author'],
   authoritative: ['authoritative source', 'authoritative voice', 'authoritative guide'],
   resilient: ['resilient person', 'resilient economy', 'resilient spirit'],
@@ -717,7 +852,7 @@ export function getCollocations(word, entry) {
 }
 
 export function getDifficultyTier(rankIndex) {
-  if (rankIndex < 0) return { label: 'Custom', color: '#818cf8' };
+  if (rankIndex < 0) return { label: 'Phrase / Grammar', color: '#818cf8' };
   if (rankIndex < 2500) return { label: 'Core · A1–A2', color: '#10b981' };
   if (rankIndex < 12000) return { label: 'Intermediate · B1–B2', color: '#38bdf8' };
   return { label: 'Advanced · C1–C2', color: '#f59e0b' };

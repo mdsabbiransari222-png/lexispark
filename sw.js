@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lexispark-v8';
+const CACHE_NAME = 'lexispark-v10';
 const ASSETS = [
   './',
   './index.html',
@@ -11,9 +11,10 @@ const ASSETS = [
   './js/db.js',
   './js/morphology.js',
   './js/ai-chat.js',
-  './js/app.js?v=8',
-  './data/phrases.json',
-  './data/lexicon-50k.json'
+  './js/app.js?v=10',
+  './data/affixes.json?v=10',
+  './data/phrases.json?v=10',
+  './data/lexicon-50k.json?v=10'
 ];
 
 self.addEventListener('install', (event) => {

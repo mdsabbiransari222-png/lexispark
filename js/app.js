@@ -1,8 +1,9 @@
 import { SFX } from './sfx.js';
 import { db } from './db.js';
 import {
-  analyzeWordDNA, getVerbForms, findWordFamily, getAnimatedCoreVisualSVG,
-  getIdiomVisualSVG, getCollocations, getDifficultyTier
+  setAffixDictionary, analyzeWordDNA, getVerbForms, findWordFamily, getAnimatedCoreVisualSVG,
+  getIdiomVisualSVG, getCollocations, getDifficultyTier, getSimpleSnapPhrases,
+  simplifyMeaningText, normalizeQueryTokens, resolveClickableWord
 } from './morphology.js';
 import { initAIChat } from './ai-chat.js';
 
@@ -28,6 +29,7 @@ async function init() {
   initNetworkMonitor();
   bindEvents();
   await checkReviewReminder();
+  await loadAffixes();
   await loadPhrases();
   await loadLexicon50k();
   initStreakAndWOTD();
@@ -84,7 +86,7 @@ function initPWAInstall() {
 
 function registerSW() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=10').catch(() => {});
   }
 }
 
@@ -118,26 +120,55 @@ async function checkReviewReminder() {
   await db.put('meta', { k: 'lastActive', ts: now });
 }
 
+function syncPhrasesIntoLexicon() {
+  if (!phrasesList.length || !Object.keys(lexiconMap).length) return;
+  for (const pm of phrasesList) {
+    const lp = (pm.phrase || '').toLowerCase().trim();
+    if (!lp) continue;
+    const existing = lexiconMap[lp];
+    if (!existing || pm.meanings.length >= (existing.m?.length || 0)) {
+      lexiconMap[lp] = {
+        p: [pm.type],
+        c: 'communication',
+        m: pm.meanings.map((m) => [pm.type, m.meaning, [...(m.easy || []), ...(m.complex || [])]]),
+        s: existing?.s || [],
+        a: existing?.a || [],
+        src: pm.source
+      };
+    }
+  }
+}
+
+async function loadAffixes() {
+  try {
+    const res = await fetch('./data/affixes.json?v=10');
+    if (res.ok) setAffixDictionary(await res.json());
+  } catch {}
+}
+
 async function loadPhrases() {
   try {
-    const res = await fetch('./data/phrases.json');
+    const res = await fetch('./data/phrases.json?v=10');
     phrasesList = await res.json();
+    syncPhrasesIntoLexicon();
     renderIdioms('');
   } catch {}
 }
 
 async function loadLexicon50k() {
   try {
-    const res = await fetch('./data/lexicon-50k.json');
+    const res = await fetch('./data/lexicon-50k.json?v=10');
     lexiconMap = await res.json();
+    syncPhrasesIntoLexicon();
     vocabKeys = Object.keys(lexiconMap);
     $('packStatusPill').textContent = `${vocabKeys.length.toLocaleString()} Offline`;
 
-    // Seed IndexedDB in background if not already seeded
     const existingCount = await db.count('words');
-    if (existingCount < 1000) {
+    if (existingCount < vocabKeys.length - 500) {
       seedIndexedDB(vocabKeys);
     } else {
+      $('offlinePackBar').style.width = '100%';
+      $('offlinePackStatus').textContent = `✓ All ${existingCount.toLocaleString()} entries verified & cached in IndexedDB for Airplane Mode.`;
       const savedOnline = await db.getAll('words');
       for (const item of savedOnline) {
         if (!lexiconMap[item.w]) {
@@ -147,17 +178,24 @@ async function loadLexicon50k() {
       }
     }
   } catch (e) {
-    $('packStatusPill').textContent = 'Offline Cache';
+    const cached = await db.getAll('words');
+    for (const item of cached) lexiconMap[item.w] = item.d;
+    vocabKeys = Object.keys(lexiconMap);
+    $('packStatusPill').textContent = `${vocabKeys.length.toLocaleString()} Offline Cache`;
   }
 }
 
 async function seedIndexedDB(keys) {
-  const chunkSize = 2000;
+  const chunkSize = 2500;
   for (let i = 0; i < keys.length; i += chunkSize) {
     const slice = keys.slice(i, i + chunkSize).map((w) => ({ w, d: lexiconMap[w] }));
     await db.bulkPutWords(slice);
-    await new Promise((r) => setTimeout(r, 15));
+    const pct = Math.min(100, Math.round(((i + slice.length) / keys.length) * 100));
+    if ($('offlinePackBar')) $('offlinePackBar').style.width = `${pct}%`;
+    if ($('offlinePackStatus')) $('offlinePackStatus').textContent = `Caching offline pack to IndexedDB: ${pct}% (${(i + slice.length).toLocaleString()} / ${keys.length.toLocaleString()})`;
+    await new Promise((r) => setTimeout(r, 10));
   }
+  if ($('offlinePackStatus')) $('offlinePackStatus').textContent = `✓ All ${keys.length.toLocaleString()} Wiktionary + WordNet entries cached offline!`;
   refreshVaultStats();
 }
 
@@ -249,6 +287,21 @@ function bindEvents() {
     await refreshVaultStats();
   };
   $('exportCsvBtn').onclick = exportCardsCSV;
+  $('verifyOfflineBtn').onclick = async () => {
+    SFX.click();
+    await seedIndexedDB(vocabKeys);
+    SFX.success();
+  };
+  document.addEventListener('click', (e) => {
+    const tok = e.target.closest('.tap-word[data-tap]');
+    if (tok) {
+      const target = tok.dataset.tap;
+      if (target) {
+        if (currentTab !== 'pulse') switchTab('pulse');
+        lookupWord(target, true);
+      }
+    }
+  });
   $('readerAnalyzeBtn').onclick = () => { SFX.click(); analyzeReaderText(); };
   $('readerSpeakBtn').onclick = () => speakWord($('readerInput').value, 'en-US');
   $('readerSampleBtn').onclick = () => {
@@ -356,20 +409,46 @@ async function handleSearchInput(raw) {
   if (!q) return;
   SFX.click();
   $('suggestBar').classList.add('hidden');
+  const norm = normalizeQueryTokens(q);
 
-  // Check if input matches a phrase/idiom
-  const phraseMatch = phrasesList.find((p) => q === p.phrase || q.includes(p.phrase));
-  if (phraseMatch && q.includes(' ')) {
-    switchTab('idioms');
-    $('idiomSearchInput').value = phraseMatch.phrase;
-    renderIdioms(phraseMatch.phrase);
+  // 1. Direct exact or inflected match in our 60,800+ offline lexicon (includes phrasal verbs like "look up", "look into", "look forward")
+  if (lexiconMap[q] || lexiconMap[norm]) {
+    const matched = lexiconMap[q] ? q : norm;
+    if (matched !== q) {
+      $('sentenceNoticeText').innerHTML = `✨ Matched <strong>“${q}”</strong> → <strong>“${matched}”</strong>.`;
+      $('sentenceNotice').classList.remove('hidden');
+    } else {
+      $('sentenceNotice').classList.add('hidden');
+    }
+    await lookupWord(matched, true);
     return;
   }
 
-  // Sentence extraction: pick longest known word in sentence
+  // 2. Match in curated/Wiktionary Phrases & Idioms (including inflected like "looking forward" -> "look forward to")
+  const phraseMatch = phrasesList.find((p) => {
+    const lp = p.phrase.toLowerCase();
+    return lp === q || lp === norm || lp.startsWith(norm) || q.includes(lp) || norm.includes(lp);
+  });
+  if (phraseMatch && q.includes(' ')) {
+    const lp = phraseMatch.phrase.toLowerCase();
+    if (!lexiconMap[lp]) {
+      lexiconMap[lp] = {
+        p: [phraseMatch.type],
+        c: 'communication',
+        m: phraseMatch.meanings.map((m) => [phraseMatch.type, m.meaning, [...(m.easy || []), ...(m.complex || [])]]),
+        s: [], a: [], src: phraseMatch.source
+      };
+    }
+    $('sentenceNoticeText').innerHTML = `💬 Matched phrasal/idiom <strong>“${phraseMatch.phrase}”</strong>.`;
+    $('sentenceNotice').classList.remove('hidden');
+    await lookupWord(lp, true);
+    return;
+  }
+
+  // 3. Sentence extraction: pick longest known word in sentence
   let target = q;
   if (q.includes(' ')) {
-    const tokens = q.replace(/[^a-z\s]/g, '').split(/\s+/).filter((t) => lexiconMap[t]);
+    const tokens = q.replace(/[^a-z\s]/g, '').split(/\s+/).map((t) => resolveClickableWord(t, lexiconMap)).filter(Boolean);
     tokens.sort((a, b) => b.length - a.length);
     if (tokens.length) {
       target = tokens[0];
@@ -384,12 +463,12 @@ async function handleSearchInput(raw) {
 }
 
 async function lookupWord(word, recordHistory = true) {
-  const w = word.toLowerCase();
+  const w = resolveClickableWord(word, lexiconMap) || word.toLowerCase();
   currentWord = w;
   $('searchInput').value = w;
 
   let entry = lexiconMap[w] || (await db.get('words', w))?.d || null;
-  let sourceLabel = 'Princeton WordNet 3.1 (50k Offline)';
+  let sourceLabel = entry?.src || 'Wiktionary + WordNet (60k Offline)';
   audioUrls = { us: null, uk: null };
 
   // Online Auto-Save if missing or to enrich audio/IPA
@@ -426,7 +505,7 @@ async function lookupWord(word, recordHistory = true) {
 
   if (!entry) {
     $('wordTitle').textContent = w;
-    $('quickSnapGrid').innerHTML = `<div class="subcard" style="padding:10px;font-size:13px;">Word not found in 52k offline pack. Connect online to auto-fetch & save it!</div>`;
+    $('quickSnapGrid').innerHTML = `<div class="subcard" style="padding:10px;font-size:13px;">Word not found in 60k+ offline pack. Connect online to auto-fetch & save it!</div>`;
     $('rankedSensesList').innerHTML = '';
     return;
   }
@@ -441,7 +520,7 @@ async function lookupWord(word, recordHistory = true) {
 
   const hist = await db.get('history', w);
   $('searchCountPill').textContent = `Searched ${hist?.count || 1}×`;
-  $('entrySourceText').textContent = navigator.onLine ? 'Online · Saved Offline' : '50k Offline Mode';
+  $('entrySourceText').textContent = navigator.onLine ? 'Online · Saved Offline' : '60k+ Offline Mode';
   $('sourceLabel').textContent = sourceLabel;
   $('wordTitle').textContent = w;
   $('bookMarkWord').textContent = w;
@@ -451,18 +530,19 @@ async function lookupWord(word, recordHistory = true) {
   $('wordTierTag').textContent = tier.label;
   $('wordTierTag').style.color = tier.color;
   $('wordTierTag').style.borderColor = tier.color;
-  $('usIpa').textContent = `/${w}/`;
-  $('ukIpa').textContent = `/${w}/`;
+  $('usIpa').textContent = entry.i?.[0] || `/${w}/`;
+  $('ukIpa').textContent = entry.i?.[1] || `/${w}/`;
 
   renderHeroVisual(w, entry);
   renderVerbSection(w, entry.p || []);
-  renderQuickSnap(entry);
+  renderQuickSnap(w, entry);
   renderWordDNA(w);
   renderMindWeb(w, entry);
   renderWordSpectrum(entry);
   renderCollocations(w, entry);
   renderShadowing(w, entry);
-  renderRankedSenses(entry);
+  renderRelatedPhrasals(w);
+  renderRankedSenses(w, entry);
   renderWordFamily(w);
   await renderSavedNotes(w);
   await refreshVaultStats();
@@ -498,7 +578,7 @@ function renderWordFamily(w) {
   card.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
       <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">🌳 Word Family (Root: <span style="color:var(--primary);">${root}</span>)</span>
-      <span style="font-size:11px;color:var(--muted);">${members.length} related words in 52k pack</span>
+      <span style="font-size:11px;color:var(--muted);">${members.length} related words in 60k+ pack</span>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:6px;">
       ${members.map((fw) => `<button class="pill fam-jump" data-jump="${fw}" style="border-color:rgba(99,102,241,0.4);">${fw}</button>`).join('')}
@@ -536,13 +616,48 @@ function renderVerbSection(w, posList) {
   });
 }
 
-function renderQuickSnap(entry) {
-  const phrases = (entry.m || []).slice(0, 3).map((m) => m[1].split(';')[0].slice(0, 56));
+function renderQuickSnap(w, entry) {
+  const phrases = getSimpleSnapPhrases(w, entry);
   $('quickSnapGrid').innerHTML = phrases.map((p, i) => `
     <div class="card" style="padding:10px;font-size:13px;font-weight:600;display:flex;gap:8px;align-items:flex-start;">
       <span style="color:var(--primary);font-weight:800;">${i + 1}.</span>
-      <span>${p}</span>
+      <span>${linkifyText(p)}</span>
     </div>`).join('');
+}
+
+function renderRelatedPhrasals(w) {
+  const box = $('relatedPhrasalsCard');
+  if (w.includes(' ')) {
+    box.classList.add('hidden');
+    return;
+  }
+  const matches = [];
+  for (const p of phrasesList) {
+    if (p.phrase.toLowerCase().startsWith(w + ' ')) matches.push(p.phrase);
+    if (matches.length >= 8) break;
+  }
+  if (matches.length < 8) {
+    for (let i = 0; i < vocabKeys.length; i++) {
+      const k = vocabKeys[i];
+      if (k.startsWith(w + ' ') && !matches.includes(k)) {
+        matches.push(k);
+        if (matches.length >= 8) break;
+      }
+    }
+  }
+  if (!matches.length) {
+    box.classList.add('hidden');
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = `
+    <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">🔗 Phrasal Verbs &amp; Phrases with “${w}”</span>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+      ${matches.map((ph) => `<button class="pill ph-jump" data-ph="${ph}" style="border-color:rgba(56,189,248,0.45);color:var(--sky);">${ph}</button>`).join('')}
+    </div>`;
+  box.querySelectorAll('.ph-jump').forEach((b) => {
+    b.onclick = () => lookupWord(b.dataset.ph, true);
+  });
 }
 
 function renderWordDNA(w) {
@@ -617,15 +732,41 @@ function renderWordSpectrum(entry) {
 }
 
 function linkifyText(txt) {
-  return txt.replace(/\b([a-zA-Z]{4,})\b/g, (m) =>
-    lexiconMap[m.toLowerCase()] ? `<span class="tap-word" data-tap="${m.toLowerCase()}">${m}</span>` : m
-  );
+  return (txt || '').replace(/\b([a-zA-Z]{2,})\b/g, (m) => {
+    const resolved = resolveClickableWord(m, lexiconMap);
+    return resolved ? `<span class="tap-word" data-tap="${resolved}" title="Click to look up '${resolved}'">${m}</span>` : m;
+  });
 }
 
-function renderRankedSenses(entry) {
+function buildFallbackExamples(w, pos, def) {
+  if (pos === 'verb') {
+    return [`People often ${w} in everyday situations.`, `Try to ${w} when you need to ${simplifyMeaningText(def).toLowerCase()}.`];
+  }
+  if (pos === 'adj') {
+    return [`The response was remarkably ${w}.`, `Everyone noticed how ${w} it felt.`];
+  }
+  if (pos === 'prep') {
+    return [`The key is ${w} the table.`, `We walked ${w} the room together.`];
+  }
+  if (pos === 'conj') {
+    return [`I wanted to stay, ${w} it was getting late.`, `We spoke calmly ${w} clearly.`];
+  }
+  return [`This is a clear example of a ${w}.`, `Many people talk about ${w} in daily life.`];
+}
+
+function renderRankedSenses(w, entry) {
   const meanings = entry.m || [];
   const counts = {};
   meanings.forEach((m) => { counts[m[0]] = (counts[m[0]] || 0) + 1; });
+  const posKeys = Object.keys(counts);
+
+  const banner = $('multiPosBanner');
+  if (posKeys.length > 1) {
+    banner.classList.remove('hidden');
+    banner.innerHTML = `✨ <strong>Multi-Role Word:</strong> “${w}” is used as <strong>${posKeys.map((p) => p.toUpperCase()).join(' · ')}</strong> (${meanings.length} ranked meanings below).`;
+  } else {
+    banner.classList.add('hidden');
+  }
 
   $('posFilterBar').innerHTML = `<button class="pill pos-pill" data-pos="all" style="background:var(--primary);color:#fff;">All (${meanings.length})</button>` +
     Object.entries(counts).map(([p, c]) => `<button class="pill pos-pill" data-pos="${p}">${p} (${c})</button>`).join('');
@@ -638,21 +779,20 @@ function renderRankedSenses(entry) {
     };
   });
 
-  $('rankedSensesList').innerHTML = meanings.map((m, idx) => `
+  $('rankedSensesList').innerHTML = meanings.map((m, idx) => {
+    const exList = m[2]?.length >= 2 ? m[2] : [...(m[2] || []), ...buildFallbackExamples(w, m[0], m[1])].slice(0, 3);
+    return `
     <div class="card sense-card" data-pos="${m[0]}" style="padding:14px;display:flex;flex-direction:column;gap:8px;">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <span style="width:24px;height:24px;border-radius:50%;background:var(--primary);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;">${idx + 1}</span>
         <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;background:rgba(99,102,241,0.16);color:#818cf8;text-transform:uppercase;">${m[0]}</span>
       </div>
       <div style="font-size:14px;line-height:1.5;padding-left:32px;">${linkifyText(m[1])}</div>
-      ${m[2]?.length ? `<div style="padding-left:32px;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);">
-        ${m[2].map((ex) => `<div style="padding-left:10px;border-left:2px solid rgba(99,102,241,0.45);">“${linkifyText(ex)}”</div>`).join('')}
-      </div>` : ''}
-    </div>`).join('');
-
-  $('rankedSensesList').querySelectorAll('.tap-word').forEach((el) => {
-    el.onclick = () => lookupWord(el.dataset.tap, true);
-  });
+      <div style="padding-left:32px;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);">
+        ${exList.map((ex) => `<div style="padding-left:10px;border-left:2px solid rgba(99,102,241,0.45);">“${linkifyText(ex)}”</div>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
 }
 
 // --- SPEECH & BOOK MARKS ---
@@ -742,7 +882,7 @@ function renderCollocations(w, entry) {
   $('collocationsCard').innerHTML = `
     <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">🤝 Collocations &amp; Prepositions</span>
     <div style="display:flex;flex-wrap:wrap;gap:6px;">
-      ${list.length ? list.map((c) => `<span class="pill" style="border-color:rgba(99,102,241,0.35);">${c}</span>`).join('') : '<span style="font-size:12px;color:var(--muted);">Common pairing examples appear here.</span>'}
+      ${list.length ? list.map((c) => `<span class="subcard" style="padding:5px 10px;font-size:12px;border-color:rgba(99,102,241,0.35);">${linkifyText(c)}</span>`).join('') : '<span style="font-size:12px;color:var(--muted);">Common pairing examples appear here.</span>'}
     </div>`;
 }
 
@@ -750,7 +890,7 @@ function renderShadowing(w, entry) {
   const sentence = entry?.m?.[0]?.[2]?.[0] || `I use the word ${w} every day.`;
   $('shadowingCard').innerHTML = `
     <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">🗣️ Speaking Shadowing</span>
-    <div style="font-size:13px;font-weight:600;">“${sentence}”</div>
+    <div style="font-size:13px;font-weight:600;">“${linkifyText(sentence)}”</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button id="shadowListenBtn" class="pill">🔊 Listen</button>
       <button id="shadowSpeakBtn" class="pill" style="border-color:var(--primary);color:var(--primary);">🎤 Repeat Sentence</button>
@@ -848,11 +988,18 @@ async function exportCardsCSV() {
 // --- IDIOMS ---
 function renderIdioms(filter) {
   const q = (filter || '').trim().toLowerCase();
-  const list = phrasesList.filter((p) => !q || p.phrase.toLowerCase().includes(q) || p.type.toLowerCase().includes(q) || p.meanings.some((m) => m.meaning.toLowerCase().includes(q)));
-  $('idiomsList').innerHTML = list.map((p) => `
+  const norm = normalizeQueryTokens(q);
+  const filtered = phrasesList.filter((p) => {
+    if (!q) return true;
+    const lp = p.phrase.toLowerCase();
+    return lp.includes(q) || lp.includes(norm) || p.type.toLowerCase().includes(q) ||
+      p.meanings.some((m) => m.meaning.toLowerCase().includes(q));
+  });
+  const list = filtered.slice(0, 40);
+  $('idiomsList').innerHTML = (list.length ? list.map((p) => `
     <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:10px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <div style="font-weight:800;font-size:16px;">${p.phrase}</div>
+        <button class="pill idm-open" data-ph="${p.phrase}" style="font-weight:800;font-size:15px;border-color:var(--primary);">${p.phrase} 🔍</button>
         <span style="font-size:11px;padding:2px 8px;border-radius:6px;background:rgba(99,102,241,0.16);color:#818cf8;font-weight:700;">${p.type} · ${p.source}</span>
       </div>
       <div class="subcard" style="padding:8px;max-width:340px;">${getIdiomVisualSVG(p.phrase)}</div>
@@ -860,7 +1007,7 @@ function renderIdioms(filter) {
         <div class="subcard" style="padding:12px;display:flex;flex-direction:column;gap:8px;">
           <div style="display:flex;gap:8px;align-items:flex-start;">
             <span style="width:20px;height:20px;border-radius:50%;background:var(--primary);color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${m.rank}</span>
-            <div style="font-weight:600;font-size:14px;">${m.meaning}</div>
+            <div style="font-weight:600;font-size:14px;">${linkifyText(m.meaning)}</div>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;padding-left:28px;font-size:12px;">
             <div class="subcard" style="padding:10px;border-color:rgba(16,185,129,0.35);background:rgba(16,185,129,0.06);">
@@ -873,20 +1020,157 @@ function renderIdioms(filter) {
             </div>
           </div>
         </div>`).join('')}
-    </div>`).join('');
+    </div>`).join('') : '<div class="card" style="padding:20px;text-align:center;color:var(--muted);">No matching phrasal verbs or idioms found. Try “look up”, “looking forward”, or “break the ice”.</div>')
+    + (filtered.length > 40 ? `<div style="text-align:center;font-size:12px;color:var(--muted);padding:6px;">Showing 40 of ${filtered.length} matches — type to filter further.</div>` : '');
 
-  $('idiomsList').querySelectorAll('.tap-word').forEach((el) => {
-    el.onclick = () => { switchTab('pulse'); lookupWord(el.dataset.tap, true); };
+  $('idiomsList').querySelectorAll('.idm-open').forEach((b) => {
+    b.onclick = () => { switchTab('pulse'); handleSearchInput(b.dataset.ph); };
   });
 }
 
-// --- ARENA (8 DYNAMIC VISUAL & DNA GAMES) ---
+// --- ARENA (16 WORD-LOCKED VISUAL, PUZZLE & DNA GAMES) ---
+const escHtml = (s) => String(s ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;');
+
+function shuffleArr(arr) {
+  const out = [...arr];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+function awardArenaXP(pts, w) {
+  gameScore += pts;
+  $('arenaScorePill').textContent = `✨ Score: ${gameScore}`;
+  $('arenaScorePill').classList.add('celebrate');
+  db.get('history', w).then((h) => {
+    if (h) {
+      h.mastered = true;
+      db.put('history', h);
+    }
+  });
+}
+
+function getRelatedWords(w, entry) {
+  const out = [];
+  const push = (cand) => {
+    const c = (cand || '').trim().toLowerCase();
+    if (c && c !== w && !out.includes(c)) out.push(c);
+  };
+  (entry?.s || []).forEach(push);
+  const fam = findWordFamily(w, vocabKeys);
+  (fam.members || []).forEach(push);
+  if (!w.includes(' ')) {
+    const prefix = `${w} `;
+    for (const k of vocabKeys) {
+      if (k.startsWith(prefix)) {
+        push(k);
+        if (out.length >= 10) break;
+      }
+    }
+  }
+  return out;
+}
+
+function getDistractorWords(excludeWords, targetPos, count = 3) {
+  const skip = new Set((excludeWords || []).map((x) => (x || '').toLowerCase()));
+  const samePos = [];
+  const other = [];
+  const limit = Math.min(vocabKeys.length, 3000);
+  for (let i = 0; i < 160 && (samePos.length < count * 2 || other.length < count * 2); i++) {
+    const k = vocabKeys[Math.floor(Math.random() * limit)];
+    if (!k || skip.has(k) || !lexiconMap[k]?.m?.[0]?.[1]) continue;
+    skip.add(k);
+    const item = {
+      w: k,
+      pos: lexiconMap[k].p?.[0] || 'word',
+      def: simplifyMeaningText(lexiconMap[k].m[0][1])
+    };
+    if (targetPos && (lexiconMap[k].p || []).includes(targetPos)) samePos.push(item);
+    else other.push(item);
+  }
+  return [...samePos, ...other].slice(0, count);
+}
+
+function renderDnaVisualCards(dna, { hidePart = null, summary = '' } = {}) {
+  const chip = (role, obj, color, bg, hidden) => {
+    const partText = hidden ? '?' : obj.part;
+    const meanText = hidden ? 'Decode this part below ↓' : obj.meaning;
+    return `<div class="subcard" style="padding:12px;border-color:${color};background:${bg};flex:1;min-width:130px;${hidden ? 'border-style:dashed;' : ''}">
+      <div style="font-size:10px;font-weight:800;letter-spacing:0.06em;color:${color};text-transform:uppercase;">${role}</div>
+      <div style="font-size:19px;font-weight:800;margin:3px 0;">${escHtml(partText)}</div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.35;">${escHtml(meanText)}</div>
+    </div>`;
+  };
+  const parts = [];
+  if (dna.prefix) parts.push(chip('Prefix', dna.prefix, 'var(--sky)', 'rgba(56,189,248,0.10)', hidePart === 'prefix'));
+  parts.push(chip('Core Root', dna.core, '#818cf8', 'rgba(99,102,241,0.13)', hidePart === 'core'));
+  if (dna.suffix) parts.push(chip('Suffix', dna.suffix, 'var(--warning)', 'rgba(245,158,11,0.10)', hidePart === 'suffix'));
+  const summaryHtml = summary ? `<div class="subcard" style="padding:10px 12px;border-color:rgba(16,185,129,0.45);background:rgba(16,185,129,0.08);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+    <span style="font-size:11px;font-weight:800;color:var(--success);text-transform:uppercase;">✨ 2–4 Word Meaning</span>
+    <span style="font-size:14px;font-weight:800;color:var(--fg);">${escHtml(hidePart === 'summary' ? 'Select the right meaning below ↓' : summary)}</span>
+  </div>` : '';
+  return `<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;">${parts.join('<div style="display:flex;align-items:center;font-weight:800;color:var(--muted);">+</div>')}</div>${summaryHtml}`;
+}
+
+function wireGameOptHandlers(body, w, xp = 10, onWin = null) {
+  body.querySelectorAll('.game-opt').forEach((opt) => {
+    opt.onclick = () => {
+      const ok = opt.dataset.ok === '1';
+      const fb = $('gameFb');
+      if (fb) fb.classList.remove('hidden');
+      if (ok) {
+        SFX.fanfare();
+        opt.style.borderColor = 'var(--success)';
+        opt.style.background = 'rgba(16,185,129,0.16)';
+        awardArenaXP(xp, w);
+        if (fb) {
+          fb.style.color = 'var(--success)';
+          fb.textContent = `✓ Spot on! +${xp} XP`;
+        }
+        if (onWin) onWin();
+      } else {
+        SFX.error();
+        opt.style.borderColor = 'var(--error)';
+        if (fb) {
+          fb.style.color = 'var(--error)';
+          fb.textContent = '✗ Not quite — check the visual DNA & meaning clue!';
+        }
+      }
+    };
+  });
+}
+
 async function loadArenaWord(rawW) {
-  const w = (rawW || '').trim().toLowerCase();
-  if (!w) return;
+  const raw = (rawW || '').trim().toLowerCase();
+  if (!raw) return;
   SFX.click();
   const msg = $('arenaLoadMsg');
+  const norm = normalizeQueryTokens(raw);
+  let w = lexiconMap[raw] ? raw : (lexiconMap[norm] ? norm : (resolveClickableWord(raw, lexiconMap) || raw));
   let entry = lexiconMap[w] || (await db.get('words', w))?.d || null;
+
+  if (!entry) {
+    const pm = phrasesList.find((p) => {
+      const lp = p.phrase.toLowerCase();
+      return lp === raw || lp === norm || lp.startsWith(norm);
+    });
+    if (pm) {
+      w = pm.phrase.toLowerCase();
+      entry = {
+        p: [pm.type],
+        c: 'communication',
+        m: pm.meanings.map((m) => [pm.type, m.meaning, [...(m.easy || []), ...(m.complex || [])]]),
+        s: [], a: [], src: pm.source
+      };
+      lexiconMap[w] = entry;
+    }
+  }
 
   if (!entry && navigator.onLine) {
     try {
@@ -900,7 +1184,7 @@ async function loadArenaWord(rawW) {
             if (!pos.includes(m.partOfSpeech)) pos.push(m.partOfSpeech);
             for (const d of m.definitions.slice(0, 3)) meanings.push([m.partOfSpeech, d.definition, d.example ? [d.example] : []]);
           }
-          entry = { p: pos, c: 'general', m: meanings.slice(0, 6), s: [], a: [] };
+          entry = { p: pos, c: 'general', m: meanings.slice(0, 6), s: [], a: [], src: 'Live Dictionary API' };
           lexiconMap[w] = entry;
           await db.put('words', { w, d: entry });
         }
@@ -910,7 +1194,7 @@ async function loadArenaWord(rawW) {
 
   if (!entry) {
     SFX.error();
-    msg.textContent = `“${w}” was not found in the offline 52k lexicon. Check spelling or try another word.`;
+    msg.textContent = `“${raw}” was not found in the 60k+ offline lexicon. Check spelling or try another word.`;
     msg.classList.remove('hidden');
     return;
   }
@@ -932,182 +1216,446 @@ function selectGameMode(mode) {
   });
 
   const body = $('arenaBody');
-  const w = currentWord;
+  const w = currentWord || 'get';
+  if (!currentEntry && lexiconMap[w]) currentEntry = lexiconMap[w];
+  const entry = currentEntry || lexiconMap[w] || { p: ['word'], m: [['word', 'common English word', []]], s: [], a: [] };
   const dna = analyzeWordDNA(w, lexiconMap);
-  const def = currentEntry?.m?.[0]?.[1] || 'receive or obtain';
-  const pos = currentEntry?.p?.[0] || 'word';
+  const def = entry?.m?.[0]?.[1] || 'core vocabulary word';
+  const simpleDef = simplifyMeaningText(def);
+  const dnaSummary = dna.summary || simpleDef;
+  const pos = entry?.p?.[0] || 'word';
+  const posAll = (entry?.p || [pos]).map((x) => x.toUpperCase()).join(' · ');
+  const related = getRelatedWords(w, entry);
+
+  if (mode === 'dna-split') {
+    const sketch = getAnimatedCoreVisualSVG(w, entry);
+    const hasAffix = Boolean(dna.prefix || dna.suffix);
+    const distractors = getDistractorWords([w, ...related], pos, 2);
+    const rightOpt = hasAffix ? dna.core.meaning : dnaSummary;
+    const opts = shuffleArr([
+      { t: rightOpt, ok: true },
+      ...distractors.map((d) => ({ t: d.def === rightOpt ? `unrelated to "${w}"` : d.def, ok: false }))
+    ]);
+    body.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+        <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🧬 Visual DNA Breakdown — “${escHtml(w)}”</span>
+        <span class="pill" style="font-size:11px;border-color:var(--sky);color:var(--sky);">${escHtml(posAll)}</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:stretch;gap:14px;">
+        <div class="card card-3d" style="width:200px;padding:8px;border-color:var(--primary);display:flex;align-items:center;justify-content:center;">${sketch}</div>
+        <div id="dnaVisualReveal" style="flex:1;min-width:230px;display:flex;flex-direction:column;gap:10px;">
+          ${renderDnaVisualCards(dna, { hidePart: hasAffix ? 'core' : 'summary', summary: dnaSummary })}
+        </div>
+      </div>
+      <div style="font-size:14px;font-weight:600;">
+        ${hasAffix
+          ? `Decode <strong>${escHtml(w)}</strong>: what does its Core Root <span style="color:#818cf8;font-weight:800;">“${escHtml(dna.core.part)}”</span> mean?`
+          : `Decode <strong>${escHtml(w)}</strong>: what is its simple 2–4 word core meaning?`}
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;">${escHtml(o.t)}</button>`).join('')}
+      </div>
+      <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+    wireGameOptHandlers(body, w, 15, () => {
+      const rev = $('dnaVisualReveal');
+      if (rev) rev.innerHTML = renderDnaVisualCards(dna, { summary: dnaSummary });
+    });
+    return;
+  }
+
+  if (mode === 'dna-build') {
+    const pieces = [];
+    if (w.includes(' ')) {
+      w.split(/\s+/).forEach((tok, idx) => {
+        const tokMean = idx === 0 ? simplifyMeaningText(lexiconMap[tok]?.m?.[0]?.[1] || 'base action') : (lexiconMap[tok]?.m?.[0]?.[1] ? simplifyMeaningText(lexiconMap[tok].m[0][1]) : 'particle / direction');
+        pieces.push({ label: tok, sub: tokMean, val: tok, color: idx === 0 ? '#818cf8' : 'var(--warning)' });
+      });
+    } else if (dna.prefix || dna.suffix) {
+      if (dna.prefix) pieces.push({ label: dna.prefix.part, sub: simplifyMeaningText(dna.prefix.meaning), val: dna.prefix.part.replace(/-/g, ''), color: 'var(--sky)' });
+      pieces.push({ label: dna.core.part, sub: simplifyMeaningText(dna.core.meaning), val: dna.core.part, color: '#818cf8' });
+      if (dna.suffix) pieces.push({ label: dna.suffix.part, sub: simplifyMeaningText(dna.suffix.meaning), val: dna.suffix.part.replace(/-/g, ''), color: 'var(--warning)' });
+    } else {
+      pieces.push({ label: w, sub: 'core word', val: `word:${w}`, color: '#818cf8' });
+      pieces.push({ label: pos.toUpperCase(), sub: 'part of speech', val: `pos:${pos}`, color: 'var(--sky)' });
+      pieces.push({ label: simpleDef, sub: 'core meaning', val: `def:${simpleDef}`, color: 'var(--success)' });
+    }
+
+    const decoys = [];
+    if (w.includes(' ')) {
+      ['down', 'over', 'aside'].filter((x) => !w.split(/\s+/).includes(x)).slice(0, 2)
+        .forEach((d) => decoys.push({ label: d, sub: 'wrong particle', val: `bad:${d}`, color: 'var(--muted)' }));
+    } else if (dna.prefix || dna.suffix) {
+      const affixDecoys = [
+        { label: '-less', sub: 'without / lacking', val: 'bad:less' },
+        { label: 'anti-', sub: 'against / opposite', val: 'bad:anti' },
+        { label: '-ology', sub: 'study or science of', val: 'bad:ology' }
+      ].filter((d) => !pieces.some((p) => p.label === d.label));
+      affixDecoys.slice(0, 2).forEach((d) => decoys.push({ ...d, color: 'var(--muted)' }));
+    } else {
+      getDistractorWords([w, ...related], pos, 2).forEach((d) => {
+        decoys.push({ label: d.def, sub: 'wrong meaning', val: `bad:${d.w}`, color: 'var(--muted)' });
+      });
+    }
+
+    const allTiles = shuffleArr([...pieces, ...decoys]);
+    const expected = pieces.map((p) => p.val).join('|');
+    const goalHint = w.includes(' ') || dna.prefix || dna.suffix ? 'morpheme / word pieces' : 'Word + POS + Meaning blueprint';
+
+    body.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+        <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🧩 DNA Snap Puzzle — Build “${escHtml(w)}”</span>
+        <button id="dnaResetBtn" class="pill" style="cursor:pointer;">↺ Reset Slots</button>
+      </div>
+      <div class="subcard" style="padding:10px 12px;border-color:rgba(16,185,129,0.4);background:rgba(16,185,129,0.07);">
+        <span style="font-size:11px;font-weight:800;color:var(--success);text-transform:uppercase;">Target Meaning:</span>
+        <strong style="font-size:14px;margin-left:6px;">“${escHtml(dnaSummary)}”</strong>
+      </div>
+      <div id="dnaSlots" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px;border-radius:12px;border:2px dashed var(--border);min-height:54px;">
+        ${pieces.map((_, idx) => `<span class="pill" style="border-style:dashed;color:var(--muted);">Slot ${idx + 1}</span>`).join('<span>+</span>')}
+      </div>
+      <div style="font-size:12px;color:var(--muted);">Tap the ${pieces.length} matching ${goalHint} in exact order:</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        ${allTiles.map((t, idx) => `
+          <button class="btn dna-tile" data-piece="${escHtml(t.val)}" data-label="${escHtml(t.label)}" data-color="${t.color}" data-idx="${idx}" style="flex-direction:column;align-items:flex-start;padding:10px 12px;border-color:${t.color};min-width:120px;">
+            <span style="font-size:15px;font-weight:800;">${escHtml(t.label)}</span>
+            <span style="font-size:11px;color:var(--muted);font-weight:500;">${escHtml(t.sub)}</span>
+          </button>`).join('')}
+      </div>
+      <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+
+    let built = [];
+    const renderSlots = () => {
+      $('dnaSlots').innerHTML = pieces.map((_, idx) => {
+        const picked = built[idx];
+        return picked
+          ? `<span class="pill" style="border-color:${picked.color};background:rgba(99,102,241,0.14);font-weight:800;font-size:14px;">${escHtml(picked.label)}</span>`
+          : `<span class="pill" style="border-style:dashed;color:var(--muted);">Slot ${idx + 1}</span>`;
+      }).join('<span style="font-weight:800;color:var(--muted);">+</span>');
+    };
+    const resetTiles = () => {
+      built = [];
+      renderSlots();
+      body.querySelectorAll('.dna-tile').forEach((b) => { b.disabled = false; b.style.opacity = '1'; });
+      $('gameFb').classList.add('hidden');
+    };
+    $('dnaResetBtn').onclick = () => { SFX.click(); resetTiles(); };
+
+    body.querySelectorAll('.dna-tile').forEach((t) => {
+      t.onclick = () => {
+        if (built.length >= pieces.length) return;
+        SFX.click();
+        t.disabled = true;
+        t.style.opacity = '0.45';
+        built.push({ val: t.dataset.piece, label: t.dataset.label, color: t.dataset.color });
+        renderSlots();
+        if (built.length === pieces.length) {
+          const ok = built.map((b) => b.val).join('|') === expected;
+          const fb = $('gameFb');
+          fb.classList.remove('hidden');
+          if (ok) {
+            SFX.fanfare();
+            awardArenaXP(15, w);
+            fb.style.color = 'var(--success)';
+            fb.textContent = `✓ Snapped cleanly! Built “${w}” = “${dnaSummary}” (+15 XP)`;
+          } else {
+            SFX.error();
+            fb.style.color = 'var(--error)';
+            fb.textContent = '✗ Wrong tile or order — resetting slots...';
+            setTimeout(resetTiles, 950);
+          }
+        }
+      };
+    });
+    return;
+  }
+
+  if (mode === 'dna-quiz') {
+    const affixDistractors = shuffleArr([
+      'occurring before or earlier in sequence',
+      'without or lacking the quality',
+      'capable of being repeated',
+      'afterward or behind in order',
+      'full of or characterized by',
+      'against or opposite in effect'
+    ]);
+    if (dna.suffix || dna.prefix) {
+      const askPart = dna.suffix || dna.prefix;
+      const kind = dna.suffix ? 'Suffix' : 'Prefix';
+      const wrong = affixDistractors.filter((d) => !askPart.meaning.toLowerCase().includes(d.split(' ')[0])).slice(0, 2);
+      const opts = shuffleArr([
+        { t: askPart.meaning, ok: true },
+        ...wrong.map((d) => ({ t: d, ok: false }))
+      ]);
+      body.innerHTML = `
+        <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🔬 Affix Match — “${escHtml(w)}”</div>
+        ${renderDnaVisualCards(dna, { hidePart: dna.suffix ? 'suffix' : 'prefix', summary: dnaSummary })}
+        <div style="font-size:14px;font-weight:600;">In <strong>${escHtml(w)}</strong>, what does the ${kind} <span style="color:var(--warning);font-weight:800;">${escHtml(askPart.part)}</span> mean?</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;">${escHtml(o.t)}</button>`).join('')}
+        </div>
+        <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+      wireGameOptHandlers(body, w, 12);
+      return;
+    }
+
+    const derived = related.find((r) => lexiconMap[r] && (r.startsWith(w) || r.includes(w)));
+    if (derived) {
+      const fake1 = w.includes(' ') ? `${w}ness` : `un${w}ly`;
+      const fake2 = w.includes(' ') ? `${w}ify` : `${w}osity`;
+      const opts = shuffleArr([
+        { t: `${derived} — (${simplifyMeaningText(lexiconMap[derived].m[0][1])})`, ok: true },
+        { t: `${fake1} — (not a real English word)`, ok: false },
+        { t: `${fake2} — (invalid affix combination)`, ok: false }
+      ]);
+      body.innerHTML = `
+        <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🔬 Affix Match — Pure Root “${escHtml(w)}”</div>
+        ${renderDnaVisualCards(dna, { summary: dnaSummary })}
+        <div style="font-size:14px;font-weight:600;">“${escHtml(w)}” is a core root word. Which <strong>real affix/derived partner</strong> grows from it?</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;">${escHtml(o.t)}</button>`).join('')}
+        </div>
+        <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+      wireGameOptHandlers(body, w, 12);
+      return;
+    }
+
+    const distractors = getDistractorWords([w], pos, 2);
+    const opts = shuffleArr([
+      { t: `${posAll}: ${dnaSummary}`, ok: true },
+      ...distractors.map((d) => ({ t: `${d.pos.toUpperCase()}: ${d.def}`, ok: false }))
+    ]);
+    body.innerHTML = `
+      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🔬 Affix &amp; Root Match — “${escHtml(w)}”</div>
+      ${renderDnaVisualCards(dna, { summary: '' })}
+      <div style="font-size:14px;font-weight:600;">“${escHtml(w)}” has no prefix or suffix — it is a standalone root. Match its true POS and meaning:</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;">${escHtml(o.t)}</button>`).join('')}
+      </div>
+      <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+    wireGameOptHandlers(body, w, 12);
+    return;
+  }
 
   if (mode === 'root-detective') {
-    const challenges = [
-      { root: 'sil / sal (Latin salire)', meaning: 'leap, jump, or spring back', answer: 'resilient', distractors: ['audible', 'portable'] },
-      { root: 'spect (Latin spectare)', meaning: 'look at, watch, or examine', answer: 'inspect', distractors: ['predict', 'transport'] },
-      { root: 'port (Latin portare)', meaning: 'carry across from place to place', answer: 'transport', distractors: ['invisible', 'construct'] },
-      { root: 'comprehend', meaning: 'grasp together / fully understand', answer: 'incomprehensible', distractors: ['authoritative', 'unforgettable'] }
-    ];
-    const pick = challenges[Math.floor(Math.random() * challenges.length)];
-    const opts = [{ t: pick.answer, ok: true }, ...pick.distractors.map((d) => ({ t: d, ok: false }))].sort(() => Math.random() - 0.5);
+    const rawEx = entry?.m?.[0]?.[2]?.[0] || buildFallbackExamples(w, pos, def)[0];
+    const exBlank = rawEx.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\w*`, 'ig'), '████');
+    const distractors = getDistractorWords([w, ...related], pos, 2);
+    const opts = shuffleArr([
+      { t: dnaSummary, ok: true },
+      ...distractors.map((d) => ({ t: d.def, ok: false }))
+    ]);
     body.innerHTML = `
-      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🧠 Root Detective — Solve by Core Root</div>
-      <div style="font-size:14px;font-weight:600;">Root Clue: <span style="color:var(--sky);font-weight:800;">${pick.root}</span> means <strong>“${pick.meaning}”</strong>.</div>
-      <div style="font-size:13px;color:var(--muted);">Which word is built from this root?</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}">${o.t}</button>`).join('')}
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+        <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🕵️ Word Detective — Case File: “${escHtml(w)}”</span>
+        <span class="pill" style="font-size:11px;">${escHtml(posAll)}</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;">
+        <div class="subcard" style="padding:10px;border-color:rgba(99,102,241,0.4);">
+          <div style="font-size:11px;font-weight:800;color:#818cf8;">CLUE 1 · DNA ORIGIN</div>
+          <div style="font-size:13px;margin-top:4px;">${dna.prefix ? `<strong>${escHtml(dna.prefix.part)}</strong> (${escHtml(dna.prefix.meaning)}) + ` : ''}<strong>${escHtml(dna.core.part)}</strong> (${escHtml(dna.core.meaning)})${dna.suffix ? ` + <strong>${escHtml(dna.suffix.part)}</strong>` : ''}</div>
+        </div>
+        <div class="subcard" style="padding:10px;border-color:rgba(56,189,248,0.4);">
+          <div style="font-size:11px;font-weight:800;color:var(--sky);">CLUE 2 · CONTEXT EVIDENCE</div>
+          <div style="font-size:13px;margin-top:4px;font-style:italic;">“${escHtml(exBlank)}”</div>
+        </div>
+      </div>
+      <div style="font-size:14px;font-weight:600;">Solve Case <strong>“${escHtml(w)}”</strong>: which meaning fits both the DNA clue and context evidence?</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;">${escHtml(o.t)}</button>`).join('')}
       </div>
       <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
-  } else if (mode === 'antonym') {
-    const pool = vocabKeys.slice(0, 2000).filter((x) => lexiconMap[x]?.a?.length > 0);
-    const target = lexiconMap[w]?.a?.length ? w : (pool[Math.floor(Math.random() * pool.length)] || 'incomprehensible');
-    const rightAnt = lexiconMap[target]?.a?.[0] || 'comprehensible';
-    const wrongSyn = lexiconMap[target]?.s?.[0] || 'similar';
-    const opts = [{ t: rightAnt, ok: true }, { t: wrongSyn, ok: false }].sort(() => Math.random() - 0.5);
-    body.innerHTML = `
-      <div style="font-size:12px;font-weight:800;color:var(--error);text-transform:uppercase;">🎯 Antonym Clash — Find the Opposite</div>
-      <div style="font-size:14px;font-weight:600;">Which word is the <strong>OPPOSITE (Antonym)</strong> of <span style="color:var(--primary);font-weight:800;">“${target}”</span>?</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}">${o.t}</button>`).join('')}
-      </div>
-      <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
-  } else if (mode === 'chain') {
-    let chain = [w];
-    let used = new Set([w]);
-    const renderChain = (msg = '', ok = null) => {
-      const last = chain[chain.length - 1];
-      const needChar = last.slice(-1).toUpperCase();
-      body.innerHTML = `
-        <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">⛓️ Word Chain (52k Lexicon Validated)</div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-          ${chain.map((cw) => `<span class="pill" style="border-color:var(--primary);">${cw}</span>`).join('<span>→</span>')}
-        </div>
-        <div style="font-size:14px;font-weight:600;">Type any real English word starting with <span style="color:var(--warning);font-size:18px;font-weight:800;">“${needChar}”</span>:</div>
-        <div style="display:flex;gap:8px;">
-          <input id="chainInput" type="text" placeholder="Starts with ${needChar}..." style="flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:13px;" />
-          <button id="chainBtn" class="btn btn-primary">Link +10</button>
-        </div>
-        ${msg ? `<div style="font-size:13px;font-weight:700;color:${ok ? 'var(--success)' : 'var(--error)'};">${msg}</div>` : ''}`;
-      const submitChain = () => {
-        const val = $('chainInput').value.trim().toLowerCase();
-        if (!val) return;
-        if (!val.startsWith(last.slice(-1))) { SFX.error(); renderChain(`✗ Must start with "${needChar}"!`, false); return; }
-        if (used.has(val)) { SFX.error(); renderChain(`✗ "${val}" already used!`, false); return; }
-        if (!lexiconMap[val]) { SFX.error(); renderChain(`✗ "${val}" not found in 52k lexicon.`, false); return; }
-        used.add(val);
-        chain.push(val);
-        gameScore += 10;
-        $('arenaScorePill').textContent = `✨ Score: ${gameScore}`;
-        SFX.success();
-        renderChain(`✓ Linked "${val}"! +10 XP (${lexiconMap[val].m[0][1].slice(0, 50)})`, true);
-      };
-      $('chainBtn').onclick = submitChain;
-      $('chainInput').onkeydown = (e) => { if (e.key === 'Enter') submitChain(); };
-      $('chainInput').focus();
-    };
-    renderChain();
+    wireGameOptHandlers(body, w, 15);
     return;
-  } else if (mode === 'hangman') {
-    const pool = vocabKeys.slice(0, 1500).filter((x) => x.length >= 5 && x.length <= 9);
-    const secret = w.length >= 5 && w.length <= 9 ? w : (pool[Math.floor(Math.random() * pool.length)] || 'author');
-    const clue = lexiconMap[secret]?.m?.[0]?.[1] || 'Common English word';
-    const guessed = new Set();
-    let lives = 6;
-    const renderHang = () => {
-      const masked = secret.split('').map((ch) => (guessed.has(ch) ? ch : '_')).join(' ');
-      const won = !masked.includes('_');
-      const lost = lives <= 0 && !won;
-      const letters = 'abcdefghijklmnopqrstuvwxyz'.split('');
-      body.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🔤 Mystery Word</span>
-          <span style="font-size:12px;font-weight:700;color:${lives > 2 ? 'var(--success)' : 'var(--error)'};">❤️ Lives: ${lives}/6</span>
-        </div>
-        <div style="font-size:13px;color:var(--muted);">Clue (${lexiconMap[secret]?.p?.[0] || 'word'}): <strong>${clue}</strong></div>
-        <div style="font-size:26px;font-weight:800;letter-spacing:0.2em;text-align:center;padding:10px 0;">${lost ? secret : masked}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:5px;justify-content:center;">
-          ${letters.map((l) => `<button class="pill h-let" data-l="${l}" ${guessed.has(l) || won || lost ? 'disabled' : ''} style="opacity:${guessed.has(l) ? 0.35 : 1};text-transform:uppercase;">${l}</button>`).join('')}
-        </div>
-        ${won ? `<div style="color:var(--success);font-weight:800;text-align:center;">🎉 Solved "${secret}"! +20 XP <button id="hangNext" class="btn btn-primary" style="margin-left:8px;">Next Word</button></div>` : ''}
-        ${lost ? `<div style="color:var(--error);font-weight:800;text-align:center;">Out of lives! Word was "${secret}". <button id="hangNext" class="btn btn-primary" style="margin-left:8px;">Try Another</button></div>` : ''}`;
-      body.querySelectorAll('.h-let').forEach((b) => {
-        b.onclick = () => {
-          const l = b.dataset.l;
-          guessed.add(l);
-          if (secret.includes(l)) {
-            SFX.click();
-            if (secret.split('').every((c) => guessed.has(c))) {
-              SFX.fanfare();
-              gameScore += 20;
-              $('arenaScorePill').textContent = `✨ Score: ${gameScore}`;
-            }
-          } else {
-            lives -= 1;
-            SFX.error();
-          }
-          renderHang();
-        };
-      });
-      if ($('hangNext')) $('hangNext').onclick = () => { currentWord = pool[Math.floor(Math.random() * pool.length)]; selectGameMode('hangman'); };
-    };
-    renderHang();
-    return;
-  } else if (mode === 'scramble') {
-    const pool = vocabKeys.slice(0, 1200).filter((x) => x.length >= 4 && x.length <= 8);
-    const secret = w.length >= 4 && w.length <= 8 ? w : (pool[Math.floor(Math.random() * pool.length)] || 'apple');
-    const shuffled = secret.split('').sort(() => Math.random() - 0.5).join(' ');
-    const clue = lexiconMap[secret]?.m?.[0]?.[1] || '';
+  }
+
+  if (mode === 'pair-match') {
+    const pairs = [{ id: 'p0', left: w, right: dnaSummary }];
+    const usedRight = new Set([dnaSummary.toLowerCase()]);
+    if (dna.prefix) {
+      const m = simplifyMeaningText(dna.prefix.meaning);
+      pairs.push({ id: `p${pairs.length}`, left: `Prefix ${dna.prefix.part}`, right: m });
+      usedRight.add(m.toLowerCase());
+    }
+    if (dna.suffix && pairs.length < 4) {
+      const m = simplifyMeaningText(dna.suffix.meaning);
+      if (!usedRight.has(m.toLowerCase())) {
+        pairs.push({ id: `p${pairs.length}`, left: `Suffix ${dna.suffix.part}`, right: m });
+        usedRight.add(m.toLowerCase());
+      }
+    }
+    for (const rel of related) {
+      if (pairs.length >= 4) break;
+      const rDef = lexiconMap[rel]?.m?.[0]?.[1];
+      if (!rDef) continue;
+      const sm = simplifyMeaningText(rDef);
+      if (!usedRight.has(sm.toLowerCase())) {
+        pairs.push({ id: `p${pairs.length}`, left: rel, right: sm });
+        usedRight.add(sm.toLowerCase());
+      }
+    }
+    if (pairs.length < 4) {
+      for (const d of getDistractorWords([w, ...related], pos, 6)) {
+        if (pairs.length >= 4) break;
+        if (!usedRight.has(d.def.toLowerCase())) {
+          pairs.push({ id: `p${pairs.length}`, left: d.w, right: d.def });
+          usedRight.add(d.def.toLowerCase());
+        }
+      }
+    }
+
+    const leftCards = shuffleArr(pairs.map((p) => ({ id: p.id, text: p.left })));
+    const rightCards = shuffleArr(pairs.map((p) => ({ id: p.id, text: p.right })));
+    let selLeft = null;
+    let selRight = null;
+    const solved = new Set();
+
     body.innerHTML = `
-      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🔀 Word Scramble</div>
-      <div style="font-size:13px;color:var(--muted);">Hint (${lexiconMap[secret]?.p?.[0] || ''}): <strong>${clue}</strong></div>
-      <div style="font-size:24px;font-weight:800;letter-spacing:0.25em;text-align:center;color:var(--sky);padding:8px 0;">${shuffled.toUpperCase()}</div>
-      <div style="display:flex;gap:8px;">
-        <input id="scramInput" type="text" placeholder="Type unscrambled word..." style="flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:13px;" />
-        <button id="scramBtn" class="btn btn-primary">Check</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+        <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🔗 Pair Matcher — Centered on “${escHtml(w)}”</span>
+        <span id="pairStat" class="pill" style="font-size:12px;color:var(--success);border-color:var(--success);">0 / ${pairs.length} Matched</span>
+      </div>
+      <div style="font-size:13px;color:var(--muted);">Tap one Word/Part on the left, then its matching Meaning on the right.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${leftCards.map((c) => `<button class="btn pm-left" data-id="${c.id}" style="justify-content:flex-start;text-align:left;min-height:48px;font-weight:700;">${escHtml(c.text)}</button>`).join('')}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${rightCards.map((c) => `<button class="btn pm-right" data-id="${c.id}" style="justify-content:flex-start;text-align:left;min-height:48px;font-size:12px;">${escHtml(c.text)}</button>`).join('')}
+        </div>
       </div>
       <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
-    const checkScram = () => {
-      const val = $('scramInput').value.trim().toLowerCase();
+
+    const checkPair = () => {
+      if (!selLeft || !selRight) return;
       const fb = $('gameFb');
       fb.classList.remove('hidden');
-      if (val === secret) {
-        SFX.fanfare();
-        gameScore += 15;
-        $('arenaScorePill').textContent = `✨ Score: ${gameScore}`;
-        fb.style.color = 'var(--success)';
-        fb.innerHTML = `✓ Correct! "${secret}" (+15 XP) <button id="scramNext" class="btn btn-primary" style="margin-left:8px;">Next</button>`;
-        $('scramNext').onclick = () => { currentWord = pool[Math.floor(Math.random() * pool.length)]; selectGameMode('scramble'); };
+      if (selLeft.dataset.id === selRight.dataset.id) {
+        solved.add(selLeft.dataset.id);
+        [selLeft, selRight].forEach((el) => {
+          el.disabled = true;
+          el.style.borderColor = 'var(--success)';
+          el.style.background = 'rgba(16,185,129,0.16)';
+          el.style.opacity = '0.8';
+        });
+        $('pairStat').textContent = `${solved.size} / ${pairs.length} Matched`;
+        if (solved.size === pairs.length) {
+          SFX.fanfare();
+          awardArenaXP(20, w);
+          fb.style.color = 'var(--success)';
+          fb.innerHTML = `🎉 All ${pairs.length} pairs matched for “${escHtml(w)}”! (+20 XP) <button id="pmReplay" class="btn btn-primary" style="margin-left:8px;">Shuffle Again</button>`;
+          $('pmReplay').onclick = () => selectGameMode('pair-match');
+        } else {
+          SFX.success();
+          fb.style.color = 'var(--success)';
+          fb.textContent = `✓ Pair matched! (${solved.size}/${pairs.length})`;
+        }
       } else {
         SFX.error();
+        const a = selLeft, b = selRight;
+        a.style.borderColor = 'var(--error)';
+        b.style.borderColor = 'var(--error)';
         fb.style.color = 'var(--error)';
-        fb.textContent = '✗ Not quite — try rearranging those letters!';
+        fb.textContent = '✗ Not a match — try another pair!';
+        setTimeout(() => {
+          if (!a.disabled) a.style.borderColor = '';
+          if (!b.disabled) b.style.borderColor = '';
+        }, 500);
       }
+      selLeft = null;
+      selRight = null;
     };
-    $('scramBtn').onclick = checkScram;
-    $('scramInput').onkeydown = (e) => { if (e.key === 'Enter') checkScram(); };
+
+    body.querySelectorAll('.pm-left').forEach((btn) => {
+      btn.onclick = () => {
+        if (btn.disabled) return;
+        SFX.click();
+        body.querySelectorAll('.pm-left').forEach((x) => { if (!x.disabled) x.style.borderColor = ''; });
+        selLeft = btn;
+        btn.style.borderColor = 'var(--primary)';
+        checkPair();
+      };
+    });
+    body.querySelectorAll('.pm-right').forEach((btn) => {
+      btn.onclick = () => {
+        if (btn.disabled) return;
+        SFX.click();
+        body.querySelectorAll('.pm-right').forEach((x) => { if (!x.disabled) x.style.borderColor = ''; });
+        selRight = btn;
+        btn.style.borderColor = 'var(--primary)';
+        checkPair();
+      };
+    });
     return;
-  } else if (mode === 'blitz') {
+  }
+
+  if (mode === 'blitz') {
     let timeLeft = 30;
     let streak = 0;
+    let lap = 0;
     if (blitzTimer) clearInterval(blitzTimer);
-    const pool = vocabKeys.slice(0, 1500).filter((x) => lexiconMap[x]?.s?.length > 0);
+
+    const queue = [];
+    (entry.m || []).forEach((m, idx) => {
+      queue.push({
+        prompt: `Sprint ${idx + 1} · Match <strong>“${escHtml(w)}”</strong> (${escHtml(m[0])}):`,
+        answer: simplifyMeaningText(m[1]),
+        posTag: m[0]
+      });
+    });
+    related.forEach((rel) => {
+      if (lexiconMap[rel]?.m?.[0]?.[1]) {
+        queue.push({
+          prompt: `Related to <strong>“${escHtml(w)}”</strong> → Match <strong>“${escHtml(rel)}”</strong>:`,
+          answer: simplifyMeaningText(lexiconMap[rel].m[0][1]),
+          posTag: lexiconMap[rel].p?.[0] || pos
+        });
+      }
+    });
+
     const nextQ = () => {
       if (timeLeft <= 0) return;
-      const target = pool[Math.floor(Math.random() * pool.length)] || 'get';
-      const rightSyn = lexiconMap[target].s[0];
-      const decoy = pool[Math.floor(Math.random() * pool.length)] || 'apple';
-      const opts = [ { t: rightSyn, ok: true }, { t: decoy === rightSyn ? 'stone' : decoy, ok: false } ].sort(() => Math.random() - 0.5);
+      let qObj = queue[lap];
+      if (!qObj) {
+        const randPool = vocabKeys.slice(0, 1500).filter((x) => lexiconMap[x]?.m?.[0]?.[1]);
+        const rw = randPool[Math.floor(Math.random() * randPool.length)] || w;
+        qObj = {
+          prompt: `Bonus Sprint → Match <strong>“${escHtml(rw)}”</strong>:`,
+          answer: simplifyMeaningText(lexiconMap[rw].m[0][1]),
+          posTag: lexiconMap[rw].p?.[0] || 'word'
+        };
+      }
+      const distractors = getDistractorWords([w, ...related], qObj.posTag, 2);
+      const opts = shuffleArr([
+        { t: qObj.answer, ok: true },
+        ...distractors.map((d) => ({ t: d.def, ok: false }))
+      ]);
+      const pct = Math.min(100, Math.round((lap / 5) * 100));
+
       body.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">⚡ Rapid Blitz (30s)</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+          <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🏃 Word Runner — Target: “${escHtml(w)}”</span>
           <span id="blitzTime" style="font-weight:800;color:var(--warning);">⏱ ${timeLeft}s · 🔥 Streak ${streak}</span>
         </div>
-        <div style="font-size:15px;font-weight:700;">Quick! Which word is closest in meaning to <span style="color:var(--sky);">“${target}”</span>?</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          ${opts.map((o) => `<button class="btn blitz-opt" data-ok="${o.ok ? '1' : '0'}">${o.t}</button>`).join('')}
+        <div class="subcard" style="padding:8px 12px;display:flex;flex-direction:column;gap:5px;">
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-weight:700;">
+            <span>Track Progress (${lap}/5 Laps)</span>
+            <span>🏁 Finish</span>
+          </div>
+          <div style="height:10px;border-radius:99px;background:var(--border);overflow:hidden;position:relative;">
+            <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,var(--primary),var(--success));transition:width 0.25s;"></div>
+          </div>
+        </div>
+        <div style="font-size:15px;font-weight:700;">${qObj.prompt}</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${opts.map((o) => `<button class="btn blitz-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;">${escHtml(o.t)}</button>`).join('')}
         </div>`;
+
       body.querySelectorAll('.blitz-opt').forEach((b) => {
         b.onclick = () => {
           if (b.dataset.ok === '1') {
             streak += 1;
-            gameScore += 5 * streak;
-            $('arenaScorePill').textContent = `✨ Score: ${gameScore}`;
+            lap += 1;
+            awardArenaXP(5 * streak, w);
             SFX.success();
           } else {
             streak = 0;
@@ -1117,6 +1665,7 @@ function selectGameMode(mode) {
         };
       });
     };
+
     nextQ();
     blitzTimer = setInterval(() => {
       timeLeft -= 1;
@@ -1126,158 +1675,362 @@ function selectGameMode(mode) {
         clearInterval(blitzTimer);
         blitzTimer = null;
         SFX.fanfare();
-        body.innerHTML = `<div style="text-align:center;padding:12px;"><div style="font-size:18px;font-weight:800;color:var(--success);">⚡ Time's Up! Total Score: ${gameScore}</div><button id="blitzAgain" class="btn btn-primary" style="margin-top:10px;">Play Blitz Again</button></div>`;
+        body.innerHTML = `<div style="text-align:center;padding:12px;">
+          <div style="font-size:18px;font-weight:800;color:var(--success);">🏁 Word Runner Complete for “${escHtml(w)}”!</div>
+          <div style="font-size:13px;color:var(--muted);margin-top:4px;">Laps Cleared: ${lap} · Total Score: ${gameScore}</div>
+          <button id="blitzAgain" class="btn btn-primary" style="margin-top:10px;">Run “${escHtml(w)}” Again</button>
+        </div>`;
         $('blitzAgain').onclick = () => selectGameMode('blitz');
       }
     }, 1000);
     return;
-  } else if (mode === 'dna-split') {
-    const dCheck = analyzeWordDNA(w, lexiconMap);
-    const target = dCheck.prefix || dCheck.suffix ? w : 'resilient';
-    const td = analyzeWordDNA(target, lexiconMap);
-    const sketch = getAnimatedCoreVisualSVG(target, lexiconMap[target] || currentEntry);
-    body.innerHTML = `
-      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🧬 DNA Deconstructor (Sketch + Root Meaning)</div>
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;">
-        <div class="card card-3d" style="width:220px;padding:8px;border-color:var(--primary);">${sketch}</div>
-        <div style="flex:1;min-width:210px;display:flex;flex-direction:column;gap:8px;">
-          <div style="font-size:14px;font-weight:600;">Break down <strong>${target}</strong>: what does its Core Root <span style="color:#818cf8;">${td.core.part}</span> mean?</div>
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            <button class="btn game-opt" data-ok="1" style="justify-content:flex-start;">${td.core.meaning.slice(0, 80)}</button>
-            <button class="btn game-opt" data-ok="0" style="justify-content:flex-start;">“to sleep silently all winter”</button>
-          </div>
+  }
+
+  if (mode === 'family') {
+    const fam = findWordFamily(w, vocabKeys);
+    const familyOthers = fam.members.filter((m) => m !== w);
+    const phrasalPartners = related.filter((r) => r.startsWith(`${w} `) || (lexiconMap[w]?.s || []).includes(r));
+    const partner = familyOthers[0] || phrasalPartners[0] || null;
+    const distractors = getDistractorWords([w, ...familyOthers, ...phrasalPartners], pos, 2);
+
+    if (partner) {
+      const opts = shuffleArr([
+        { t: partner, ok: true },
+        ...distractors.map((d) => ({ t: d.w, ok: false }))
+      ]);
+      body.innerHTML = `
+        <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🌳 Word Family Puzzle — “${escHtml(w)}”</div>
+        <div style="font-size:14px;font-weight:600;">Target word: <strong style="color:var(--sky);">${escHtml(w)}</strong> (root: <strong>${escHtml(fam.root || dna.core.part)}</strong>).</div>
+        <div style="font-size:13px;color:var(--muted);">Which word or phrase belongs to the same family/synonym web as <strong>“${escHtml(w)}”</strong>?</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}">${escHtml(o.t)}</button>`).join('')}
         </div>
-      </div>
-      <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
-  } else if (mode === 'dna-build') {
-    const dCheck = analyzeWordDNA(w, lexiconMap);
-    const target = dCheck.prefix || dCheck.suffix ? w : 'resilient';
-    const td = analyzeWordDNA(target, lexiconMap);
-    const pieces = [];
-    if (td.prefix) pieces.push({ label: `${td.prefix.part} (${td.prefix.meaning})`, val: td.prefix.part.replace('-', '') });
-    pieces.push({ label: `${td.core.part} (${td.core.meaning.slice(0, 36)})`, val: td.core.part });
-    if (td.suffix) pieces.push({ label: `${td.suffix.part} (${td.suffix.meaning})`, val: td.suffix.part.replace('-', '') });
-    const targetMeaning = (lexiconMap[target]?.m?.[0]?.[1] || def).slice(0, 80);
-    const distractors = [{ label: '-less (“without”)', val: 'less' }];
-    const allTiles = [...pieces, distractors[0]].sort(() => Math.random() - 0.5);
+        <div id="famReveal" class="hidden subcard" style="padding:10px;font-size:12px;"></div>
+        <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+      wireGameOptHandlers(body, w, 12, () => {
+        const allFam = [...new Set([w, ...familyOthers, ...phrasalPartners])].slice(0, 8);
+        $('famReveal').classList.remove('hidden');
+        $('famReveal').innerHTML = `<strong>Connected Web (${escHtml(fam.root || w)}):</strong> ${allFam.map((x) => `<span class="pill" style="margin:2px;">${escHtml(x)}</span>`).join(' ')}`;
+      });
+    } else {
+      const opts = shuffleArr([
+        { t: `${dna.core.part} (${dnaSummary})`, ok: true },
+        ...distractors.map((d) => ({ t: `${d.w} (${d.def})`, ok: false }))
+      ]);
+      body.innerHTML = `
+        <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🌳 Word Family Puzzle — “${escHtml(w)}”</div>
+        <div style="font-size:14px;font-weight:600;">“${escHtml(w)}” is a unique root in this lexicon. Match it to its true core root &amp; meaning:</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;">${escHtml(o.t)}</button>`).join('')}
+        </div>
+        <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+      wireGameOptHandlers(body, w, 12);
+    }
+    return;
+  }
+
+  if (mode === 'antonym') {
+    const ants = (entry?.a || []).filter(Boolean);
+    const syns = (entry?.s || []).filter(Boolean);
+    const distractors = getDistractorWords([w, ...ants, ...syns], pos, 2);
+    if (ants.length) {
+      const rightAnt = ants[0];
+      const decoy1 = syns[0] || distractors[0]?.w || 'similar';
+      const decoy2 = distractors[1]?.w || distractors[0]?.w || 'example';
+      const opts = shuffleArr([
+        { t: rightAnt, ok: true },
+        { t: decoy1, ok: false },
+        ...(decoy2 !== decoy1 && decoy2 !== rightAnt ? [{ t: decoy2, ok: false }] : [])
+      ]);
+      body.innerHTML = `
+        <div style="font-size:12px;font-weight:800;color:var(--error);text-transform:uppercase;">🎯 Antonym Clash — “${escHtml(w)}”</div>
+        <div style="font-size:14px;font-weight:600;">Which word is the <strong>OPPOSITE (Antonym)</strong> of <span style="color:var(--primary);font-weight:800;">“${escHtml(w)}”</span>?</div>
+        <div style="font-size:12px;color:var(--muted);">Meaning of “${escHtml(w)}”: ${escHtml(dnaSummary)}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}">${escHtml(o.t)}</button>`).join('')}
+        </div>
+        <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+    } else {
+      const matchWord = syns[0] || dnaSummary;
+      const opts = shuffleArr([
+        { t: `${matchWord} (closest match)`, ok: true },
+        ...distractors.map((d) => ({ t: `${d.w} (${d.def})`, ok: false }))
+      ]);
+      body.innerHTML = `
+        <div style="font-size:12px;font-weight:800;color:var(--error);text-transform:uppercase;">🎯 Contrast Clash — “${escHtml(w)}”</div>
+        <div style="font-size:14px;font-weight:600;">“<strong>${escHtml(w)}</strong>” has no single strict antonym. Spot its <strong>closest true match</strong> among unrelated contrasts:</div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;">${escHtml(o.t)}</button>`).join('')}
+        </div>
+        <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+    }
+    wireGameOptHandlers(body, w, 12);
+    return;
+  }
+
+  if (mode === 'chain') {
+    let chain = [w];
+    const used = new Set([w]);
+    const renderChain = (msg = '', ok = null) => {
+      const last = chain[chain.length - 1];
+      const cleanLast = last.replace(/[^a-z]/g, '') || 'a';
+      const needChar = cleanLast.slice(-1).toUpperCase();
+      const starters = vocabKeys.filter((k) => k.startsWith(needChar.toLowerCase()) && !k.includes(' ') && !used.has(k)).slice(0, 3);
+      body.innerHTML = `
+        <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">⛓️ Word Chain (60k+ Lexicon Validated)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+          ${chain.map((cw) => `<span class="pill" style="border-color:var(--primary);">${escHtml(cw)}</span>`).join('<span>→</span>')}
+        </div>
+        <div style="font-size:14px;font-weight:600;">Type any real English word starting with <span style="color:var(--warning);font-size:18px;font-weight:800;">“${needChar}”</span>:</div>
+        <div style="display:flex;gap:8px;">
+          <input id="chainInput" type="text" placeholder="Starts with ${needChar}..." style="flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:13px;" />
+          <button id="chainBtn" class="btn btn-primary">Link +10</button>
+        </div>
+        ${starters.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted);"><span>Quick hints:</span>${starters.map((st) => `<button class="pill ch-hint" data-w="${escHtml(st)}" style="cursor:pointer;">${escHtml(st)}</button>`).join('')}</div>` : ''}
+        ${msg ? `<div style="font-size:13px;font-weight:700;color:${ok ? 'var(--success)' : 'var(--error)'};">${escHtml(msg)}</div>` : ''}`;
+      const submitChain = (override = null) => {
+        const val = (override || $('chainInput').value).trim().toLowerCase();
+        if (!val) return;
+        if (!val.startsWith(needChar.toLowerCase())) { SFX.error(); renderChain(`✗ Must start with "${needChar}"!`, false); return; }
+        if (used.has(val)) { SFX.error(); renderChain(`✗ "${val}" already used!`, false); return; }
+        if (!lexiconMap[val]) { SFX.error(); renderChain(`✗ "${val}" not found in 60k+ lexicon.`, false); return; }
+        used.add(val);
+        chain.push(val);
+        awardArenaXP(10, w);
+        SFX.success();
+        renderChain(`✓ Linked "${val}"! +10 XP (${simplifyMeaningText(lexiconMap[val].m[0][1])})`, true);
+      };
+      $('chainBtn').onclick = () => submitChain();
+      $('chainInput').onkeydown = (e) => { if (e.key === 'Enter') submitChain(); };
+      body.querySelectorAll('.ch-hint').forEach((hb) => { hb.onclick = () => submitChain(hb.dataset.w); });
+      $('chainInput').focus();
+    };
+    renderChain();
+    return;
+  }
+
+  if (mode === 'hangman') {
+    const secret = w;
+    const guessed = new Set([' ']);
+    let lives = secret.length > 9 ? 7 : 6;
+    const maxLives = lives;
+    const renderHang = () => {
+      const masked = secret.split('').map((ch) => (ch === ' ' ? ' / ' : (guessed.has(ch) ? ch : '_'))).join(' ');
+      const won = secret.split('').every((ch) => ch === ' ' || !/[a-z]/.test(ch) || guessed.has(ch));
+      const lost = lives <= 0 && !won;
+      const letters = 'abcdefghijklmnopqrstuvwxyz'.split('');
+      body.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🔤 Mystery Word — ${secret.length} chars</span>
+          <span style="font-size:12px;font-weight:700;color:${lives > 2 ? 'var(--success)' : 'var(--error)'};">❤️ Lives: ${lives}/${maxLives}</span>
+        </div>
+        <div style="font-size:13px;color:var(--muted);">Clue (${escHtml(posAll)}): <strong>${escHtml(dnaSummary)}</strong></div>
+        <div style="font-size:24px;font-weight:800;letter-spacing:0.18em;text-align:center;padding:10px 0;word-break:break-word;">${escHtml(lost ? secret : masked)}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;justify-content:center;">
+          ${letters.map((l) => `<button class="pill h-let" data-l="${l}" ${guessed.has(l) || won || lost ? 'disabled' : ''} style="opacity:${guessed.has(l) ? 0.35 : 1};text-transform:uppercase;">${l}</button>`).join('')}
+        </div>
+        ${won ? `<div style="color:var(--success);font-weight:800;text-align:center;">🎉 Solved “${escHtml(secret)}”! +20 XP <button id="hangReplay" class="btn btn-primary" style="margin-left:8px;">Replay</button></div>` : ''}
+        ${lost ? `<div style="color:var(--error);font-weight:800;text-align:center;">Out of lives! Word was “${escHtml(secret)}”. <button id="hangReplay" class="btn btn-primary" style="margin-left:8px;">Try Again</button></div>` : ''}`;
+      body.querySelectorAll('.h-let').forEach((b) => {
+        b.onclick = () => {
+          const l = b.dataset.l;
+          guessed.add(l);
+          if (secret.includes(l)) {
+            SFX.click();
+            if (secret.split('').every((c) => c === ' ' || !/[a-z]/.test(c) || guessed.has(c))) {
+              SFX.fanfare();
+              awardArenaXP(20, w);
+            }
+          } else {
+            lives -= 1;
+            SFX.error();
+          }
+          renderHang();
+        };
+      });
+      if ($('hangReplay')) $('hangReplay').onclick = () => selectGameMode('hangman');
+    };
+    renderHang();
+    return;
+  }
+
+  if (mode === 'scramble') {
+    const secret = w;
+    const scrambleWord = (token) => {
+      if (token.length <= 1) return token;
+      let res = token;
+      for (let i = 0; i < 10 && res === token; i++) {
+        res = shuffleArr(token.split('')).join('');
+      }
+      return res;
+    };
+    const scrambledParts = secret.split(' ').map(scrambleWord);
+    const tileChars = scrambledParts.join(' ').split('');
 
     body.innerHTML = `
-      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🧩 DNA Puzzle — Build “${target}”</div>
-      <div style="font-size:13px;color:var(--muted);">Meaning: <strong>“${targetMeaning}”</strong></div>
-      <div id="dnaSlots" class="subcard" style="padding:10px;min-height:42px;display:flex;gap:6px;align-items:center;font-weight:800;color:var(--primary);">Tap ${pieces.length} matching DNA pieces in order →</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        ${allTiles.map((t) => `<button class="btn dna-tile" data-piece="${t.val}">${t.label}</button>`).join('')}
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+        <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🔀 Word Scramble — “${secret.length} chars”</span>
+        <button id="scramClearBtn" class="pill" style="cursor:pointer;">↺ Clear</button>
+      </div>
+      <div style="font-size:13px;color:var(--muted);">Hint (${escHtml(posAll)}): <strong>${escHtml(dnaSummary)}</strong></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:8px 0;">
+        ${tileChars.map((ch, i) => ch === ' '
+          ? `<span style="width:14px;"></span>`
+          : `<button class="btn scram-tile" data-ch="${escHtml(ch)}" data-idx="${i}" style="min-width:38px;height:40px;font-weight:800;font-size:17px;text-transform:uppercase;color:var(--sky);border-color:rgba(56,189,248,0.45);">${escHtml(ch)}</button>`).join('')}
+      </div>
+      <div style="display:flex;gap:8px;">
+        <input id="scramInput" type="text" placeholder="Tap tiles above or type exact word..." style="flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:13px;" />
+        <button id="scramBtn" class="btn btn-primary">Check</button>
       </div>
       <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
-    let built = [];
-    const expected = pieces.map((p) => p.val).join('|');
-    body.querySelectorAll('.dna-tile').forEach((t) => {
+
+    const clearScram = () => {
+      $('scramInput').value = '';
+      body.querySelectorAll('.scram-tile').forEach((t) => { t.disabled = false; t.style.opacity = '1'; });
+      $('gameFb').classList.add('hidden');
+    };
+    $('scramClearBtn').onclick = () => { SFX.click(); clearScram(); };
+
+    body.querySelectorAll('.scram-tile').forEach((t) => {
       t.onclick = () => {
         SFX.click();
-        built.push(t.dataset.piece);
-        $('dnaSlots').textContent = built.join(' + ');
-        if (built.length === pieces.length) {
-          const ok = built.join('|') === expected;
-          const fb = $('gameFb');
-          fb.classList.remove('hidden');
-          if (ok) {
-            SFX.fanfare();
-            gameScore += 15;
-            $('arenaScorePill').textContent = `✨ Score: ${gameScore}`;
-            $('arenaScorePill').classList.add('celebrate');
-            fb.style.color = 'var(--success)';
-            fb.textContent = `✓ Snapped! Built "${target}" (+15 XP)`;
-          } else {
-            SFX.error();
-            fb.style.color = 'var(--error)';
-            fb.textContent = '✗ Wrong order or wrong tile! Resetting...';
-            setTimeout(() => { built = []; $('dnaSlots').textContent = `Tap ${pieces.length} matching DNA pieces in order →`; }, 900);
-          }
-        }
+        t.disabled = true;
+        t.style.opacity = '0.35';
+        const cur = $('scramInput').value;
+        if (secret.includes(' ') && secret[cur.length] === ' ') $('scramInput').value += ' ';
+        $('scramInput').value += t.dataset.ch;
       };
     });
+
+    const checkScram = () => {
+      const val = $('scramInput').value.trim().toLowerCase();
+      const fb = $('gameFb');
+      fb.classList.remove('hidden');
+      if (val === secret) {
+        SFX.fanfare();
+        awardArenaXP(15, w);
+        fb.style.color = 'var(--success)';
+        fb.innerHTML = `✓ Correct! “${escHtml(secret)}” (+15 XP) <button id="scramReplay" class="btn btn-primary" style="margin-left:8px;">Reshuffle</button>`;
+        $('scramReplay').onclick = () => selectGameMode('scramble');
+      } else {
+        SFX.error();
+        fb.style.color = 'var(--error)';
+        fb.textContent = '✗ Not quite — tap Clear or rearrange the letters!';
+      }
+    };
+    $('scramBtn').onclick = checkScram;
+    $('scramInput').onkeydown = (e) => { if (e.key === 'Enter') checkScram(); };
     return;
-  } else if (mode === 'dna-quiz') {
-    const dCheck = analyzeWordDNA(w, lexiconMap);
-    const target = dCheck.prefix || dCheck.suffix ? w : 'resilient';
-    const td = analyzeWordDNA(target, lexiconMap);
-    const askPart = td.suffix ? td.suffix : td.prefix;
-    const kind = td.suffix ? 'Suffix' : 'Prefix';
-    body.innerHTML = `
-      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🔬 ${kind} Meaning Quiz — “${target}”</div>
-      <div style="font-size:14px;font-weight:600;">In <strong>${target}</strong> (core: ${td.core.part}), what does <span style="color:var(--warning);font-weight:800;">${askPart.part}</span> mean?</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn game-opt" data-ok="1">${askPart.meaning}</button>
-        <button class="btn game-opt" data-ok="0">“very small / tiny”</button>
-        <button class="btn game-opt" data-ok="0">“happening yesterday”</button>
-      </div>
-      <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
-  } else if (mode === 'family') {
-    const fam = findWordFamily(w, vocabKeys);
-    const list = fam.members.length >= 2 ? fam.members.slice(0, 4) : ['authority', 'authoritative', 'authoritarian'];
-    const rootAns = fam.members.length >= 2 ? fam.root : 'author';
-    body.innerHTML = `
-      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🌳 Word Family Puzzle</div>
-      <div style="font-size:14px;font-weight:600;">These family words share one root: <strong>${list.join(' · ')}</strong></div>
-      <div style="font-size:13px;color:var(--muted);">Which core root connects all of them?</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn game-opt" data-ok="1">${rootAns}</button>
-        <button class="btn game-opt" data-ok="0">random</button>
-        <button class="btn game-opt" data-ok="0">silent</button>
-      </div>
-      <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
-  } else if (mode === 'idiom-visual') {
-    const item = phrasesList[Math.floor(Math.random() * phrasesList.length)] || { phrase: 'break the ice', meanings: [{ meaning: 'Remove awkward silence among strangers' }] };
-    const other = phrasesList.find((x) => x.phrase !== item.phrase) || { phrase: 'piece of cake', meanings: [{ meaning: 'Something very easy to do' }] };
-    const opts = [{ m: item.meanings[0].meaning, ok: true }, { m: other.meanings[0].meaning, ok: false }].sort(() => Math.random() - 0.5);
-    body.innerHTML = `
-      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🎭 Visual Idiom Match — “${item.phrase}”</div>
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;">
-        <div class="card card-3d" style="width:260px;padding:8px;border-color:var(--primary);">${getIdiomVisualSVG(item.phrase)}</div>
-        <div style="flex:1;min-width:210px;display:flex;flex-direction:column;gap:8px;">
-          <div style="font-size:14px;font-weight:600;">What does <strong>“${item.phrase}”</strong> really mean?</div>
-          ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;">${o.m}</button>`).join('')}
+  }
+
+  if (mode === 'idiom-visual') {
+    const matchedPhrases = phrasesList.filter((p) => {
+      const lp = p.phrase.toLowerCase();
+      return lp === w || lp.split(/\s+/).includes(w) || (!w.includes(' ') && lp.includes(w));
+    });
+    const item = matchedPhrases[0];
+    if (item) {
+      const other = phrasesList.find((x) => x.phrase !== item.phrase) || { phrase: 'piece of cake', meanings: [{ meaning: 'Something very easy to do' }] };
+      const distractors = getDistractorWords([w], pos, 1);
+      const opts = shuffleArr([
+        { m: item.meanings[0].meaning, ok: true },
+        { m: other.meanings[0].meaning, ok: false },
+        ...(distractors[0] ? [{ m: distractors[0].def, ok: false }] : [])
+      ]);
+      body.innerHTML = `
+        <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🎭 Visual Idiom Match — “${escHtml(item.phrase)}” (from “${escHtml(w)}”)</div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;">
+          <div class="card card-3d" style="width:240px;padding:8px;border-color:var(--primary);">${getIdiomVisualSVG(item.phrase)}</div>
+          <div style="flex:1;min-width:210px;display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:14px;font-weight:600;">What does <strong>“${escHtml(item.phrase)}”</strong> really mean?</div>
+            ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;">${escHtml(o.m)}</button>`).join('')}
+          </div>
         </div>
-      </div>
-      <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
-  } else if (mode === 'dna-swap') {
+        <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+    } else {
+      const ex = entry?.m?.[0]?.[2]?.[0] || buildFallbackExamples(w, pos, def)[0];
+      const distractors = getDistractorWords([w], pos, 2);
+      const opts = shuffleArr([
+        { m: dnaSummary, ok: true },
+        ...distractors.map((d) => ({ m: d.def, ok: false }))
+      ]);
+      body.innerHTML = `
+        <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🎭 Visual Scene &amp; Idiom Context — “${escHtml(w)}”</div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;">
+          <div class="card card-3d" style="width:220px;padding:8px;border-color:var(--primary);">${getAnimatedCoreVisualSVG(w, entry)}</div>
+          <div style="flex:1;min-width:210px;display:flex;flex-direction:column;gap:8px;">
+            <div class="subcard" style="padding:10px;font-size:12px;font-style:italic;">“${escHtml(ex)}”</div>
+            <div style="font-size:14px;font-weight:600;">No fixed idiom uses “${escHtml(w)}”. Pick its true visual scene meaning:</div>
+            ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;">${escHtml(o.m)}</button>`).join('')}
+          </div>
+        </div>
+        <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+    }
+    wireGameOptHandlers(body, w, 12);
+    return;
+  }
+
+  if (mode === 'dna-swap') {
     const fam = findWordFamily(w, vocabKeys);
-    const root = dna.core.part.length >= 4 ? dna.core.part : (fam.root || 'author');
-    const alt = fam.members.find((m) => m !== w) || 'authoritative';
+    const root = dna.core.part.length >= 4 ? dna.core.part : (fam.root || w);
+    const partner = fam.members.find((m) => m !== w) || related.find((r) => r.includes(w));
+    const rightAns = partner || (dna.prefix ? `${dna.prefix.part.replace('-', '')}${dna.core.part}` : w);
+    const opts = shuffleArr([
+      { t: rightAns, ok: true },
+      { t: `un${root}less`, ok: false },
+      { t: `over${root}osity`, ok: false }
+    ]);
     body.innerHTML = `
-      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🔄 Prefix / Suffix Swap — Root “${root}”</div>
-      <div style="font-size:14px;font-weight:600;">Start from root <strong>${root}</strong>. Which related form is in the same family as <strong>${w}</strong>?</div>
+      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🔄 Prefix / Suffix Swap — “${escHtml(w)}”</div>
+      ${renderDnaVisualCards(dna, { summary: dnaSummary })}
+      <div style="font-size:14px;font-weight:600;">
+        ${partner
+          ? `Start from <strong>${escHtml(w)}</strong> (root: ${escHtml(root)}). Which real word swaps/adds an affix in this exact family?`
+          : `Which authentic word form matches the root structure of <strong>${escHtml(w)}</strong>?`}
+      </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn game-opt" data-ok="1">${alt}</button>
-        <button class="btn game-opt" data-ok="0">un${root}less</button>
+        ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}">${escHtml(o.t)}</button>`).join('')}
       </div>
       <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
-  } else if (mode === 'visual') {
-    const sketch = getAnimatedCoreVisualSVG(w, currentEntry);
+    wireGameOptHandlers(body, w, 12);
+    return;
+  }
+
+  if (mode === 'visual') {
+    const sketch = getAnimatedCoreVisualSVG(w, entry);
+    const distractors = getDistractorWords([w, ...related], pos, 2);
+    const opts = shuffleArr([
+      { t: dnaSummary, ok: true },
+      ...distractors.map((d) => ({ t: d.def, ok: false }))
+    ]);
     body.innerHTML = `
-      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🧊 3D Visual Match — “${w}” (${pos})</div>
+      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🧊 3D Visual Match — “${escHtml(w)}” (${escHtml(posAll)})</div>
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;">
         <div class="card card-3d" style="width:220px;padding:8px;border-color:var(--primary);">${sketch}</div>
         <div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:8px;">
-          <div style="font-size:14px;font-weight:600;">Which definition matches <strong>${w}</strong>?</div>
+          <div style="font-size:14px;font-weight:600;">Which simple meaning matches the visual card for <strong>“${escHtml(w)}”</strong>?</div>
           <div style="display:flex;flex-direction:column;gap:6px;">
-            <button class="btn game-opt" data-ok="1" style="justify-content:flex-start;">A) ${def.slice(0, 80)}</button>
-            <button class="btn game-opt" data-ok="0" style="justify-content:flex-start;">B) Opposite or unrelated to ${w}</button>
+            ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;">${escHtml(o.t)}</button>`).join('')}
           </div>
         </div>
       </div>
       <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
-  } else if (mode === 'flip') {
-    const fam = findWordFamily(w, vocabKeys);
-    const pool = [w, ...fam.members.slice(0, 3), 'get', 'apple', 'dog', 'learn'].filter((x, i, a) => lexiconMap[x] && a.indexOf(x) === i).slice(0, 4);
+    wireGameOptHandlers(body, w, 12);
+    return;
+  }
+
+  if (mode === 'flip') {
+    const pool = [w, ...related, ...getDistractorWords([w, ...related], pos, 4).map((d) => d.w)]
+      .filter((x, i, a) => lexiconMap[x] && a.indexOf(x) === i)
+      .slice(0, 4);
     body.innerHTML = `
-      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🃏 3D Memory Flip (Tap cards!)</div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;">
+      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🃏 3D Memory Flip — “${escHtml(w)}” &amp; Cousins (Tap cards!)</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;">
         ${pool.map((sw) => `
           <div class="flip-card">
             <div class="flip-inner">
-              <div class="flip-front">${sw} <span style="font-size:10px;opacity:0.7;">(${lexiconMap[sw].p?.[0] || ''})</span></div>
-              <div class="flip-back" style="font-size:11px;">${lexiconMap[sw].m[0][1].slice(0, 52)}…</div>
+              <div class="flip-front">${escHtml(sw)} <span style="font-size:10px;opacity:0.7;">(${escHtml(lexiconMap[sw].p?.[0] || 'word')})</span></div>
+              <div class="flip-back" style="font-size:11px;">${escHtml(simplifyMeaningText(lexiconMap[sw].m[0][1]))}</div>
             </div>
           </div>`).join('')}
       </div>`;
@@ -1285,39 +2038,26 @@ function selectGameMode(mode) {
       fc.onclick = () => { fc.classList.toggle('flipped'); SFX.flip(); };
     });
     return;
-  } else {
-    const ex = currentEntry?.m?.[0]?.[2]?.[0] || `We learned about ${w} today.`;
-    const blanked = ex.replace(new RegExp(`\\b${w}\\w*`, 'i'), '________');
-    body.innerHTML = `
-      <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">📝 Context Cloze — “${w}” (${pos})</div>
-      <div style="font-size:14px;font-weight:600;">“${blanked}”</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn game-opt" data-ok="1">${w}</button>
-        <button class="btn game-opt" data-ok="0">nothing</button>
-      </div>
-      <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
   }
 
-  body.querySelectorAll('.game-opt').forEach((opt) => {
-    opt.onclick = () => {
-      const ok = opt.dataset.ok === '1';
-      const fb = $('gameFb');
-      fb.classList.remove('hidden');
-      if (ok) {
-        SFX.fanfare();
-        gameScore += 10;
-        $('arenaScorePill').textContent = `✨ Score: ${gameScore}`;
-        $('arenaScorePill').classList.add('celebrate');
-        fb.style.color = 'var(--success)';
-        fb.textContent = '✓ Brilliant! +10 XP';
-        db.get('history', w).then((h) => { if (h) { h.mastered = true; db.put('history', h); } });
-      } else {
-        SFX.error();
-        fb.style.color = 'var(--error)';
-        fb.textContent = '✗ Not quite — try again!';
-      }
-    };
-  });
+  const rawEx = entry?.m?.[0]?.[2]?.[0] || buildFallbackExamples(w, pos, def)[0];
+  const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rx = new RegExp(`\\b${escaped}\\w*`, 'i');
+  const blanked = rx.test(rawEx) ? rawEx.replace(rx, '________') : `Which ${pos} best means “${dnaSummary}”? (${rawEx})`;
+  const distractors = getDistractorWords([w, ...related], pos, 2);
+  const clozeOpts = shuffleArr([
+    { t: w, ok: true },
+    ...distractors.map((d) => ({ t: d.w, ok: false }))
+  ]);
+  body.innerHTML = `
+    <div style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">📝 Context Cloze — “${escHtml(w)}” (${escHtml(posAll)})</div>
+    <div style="font-size:14px;font-weight:600;">“${escHtml(blanked)}”</div>
+    <div style="font-size:12px;color:var(--muted);">Clue: ${escHtml(dnaSummary)}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      ${clozeOpts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}">${escHtml(o.t)}</button>`).join('')}
+    </div>
+    <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+  wireGameOptHandlers(body, w, 10);
 }
 
 // --- VAULT ---
