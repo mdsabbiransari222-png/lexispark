@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lexispark-v10';
+const CACHE_NAME = 'lexispark-v11';
 const ASSETS = [
   './',
   './index.html',
@@ -7,14 +7,27 @@ const ASSETS = [
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/apple-touch-icon.png',
+  './assets/ai/apple.jpg',
+  './assets/ai/author.jpg',
+  './assets/ai/break_the_ice.jpg',
+  './assets/ai/dog.jpg',
+  './assets/ai/get.jpg',
+  './assets/ai/gratitude.jpg',
+  './assets/ai/incomprehensible.jpg',
+  './assets/ai/look_up.jpg',
+  './assets/ai/piece_of_cake.jpg',
+  './assets/ai/prompt.jpg',
+  './assets/ai/prototype.jpg',
+  './assets/ai/resilient.jpg',
+  './assets/ai/zone_bubbles.jpg',
   './js/sfx.js',
   './js/db.js',
   './js/morphology.js',
   './js/ai-chat.js',
-  './js/app.js?v=10',
-  './data/affixes.json?v=10',
-  './data/phrases.json?v=10',
-  './data/lexicon-50k.json?v=10'
+  './js/app.js?v=11',
+  './data/affixes.json?v=11',
+  './data/phrases.json?v=11',
+  './data/lexicon-50k.json?v=11'
 ];
 
 self.addEventListener('install', (event) => {

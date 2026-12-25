@@ -3,7 +3,7 @@ import { db } from './db.js';
 import {
   setAffixDictionary, analyzeWordDNA, getVerbForms, findWordFamily, getAnimatedCoreVisualSVG,
   getIdiomVisualSVG, getCollocations, getDifficultyTier, getSimpleSnapPhrases,
-  simplifyMeaningText, normalizeQueryTokens, resolveClickableWord
+  simplifyMeaningText, normalizeQueryTokens, resolveClickableWord, getBundledAiImage, AI_ZONE_IMAGES
 } from './morphology.js';
 import { initAIChat } from './ai-chat.js';
 
@@ -17,6 +17,7 @@ let gameScore = 0;
 let currentGameMode = 'dna-split';
 let audioUrls = { us: null, uk: null };
 let blitzTimer = null;
+let reelTimer = null;
 let deferredInstallPrompt = null;
 
 const $ = (id) => document.getElementById(id);
@@ -86,7 +87,7 @@ function initPWAInstall() {
 
 function registerSW() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=10').catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=11').catch(() => {});
   }
 }
 
@@ -141,14 +142,14 @@ function syncPhrasesIntoLexicon() {
 
 async function loadAffixes() {
   try {
-    const res = await fetch('./data/affixes.json?v=10');
+    const res = await fetch('./data/affixes.json?v=11');
     if (res.ok) setAffixDictionary(await res.json());
   } catch {}
 }
 
 async function loadPhrases() {
   try {
-    const res = await fetch('./data/phrases.json?v=10');
+    const res = await fetch('./data/phrases.json?v=11');
     phrasesList = await res.json();
     syncPhrasesIntoLexicon();
     renderIdioms('');
@@ -157,7 +158,7 @@ async function loadPhrases() {
 
 async function loadLexicon50k() {
   try {
-    const res = await fetch('./data/lexicon-50k.json?v=10');
+    const res = await fetch('./data/lexicon-50k.json?v=11');
     lexiconMap = await res.json();
     syncPhrasesIntoLexicon();
     vocabKeys = Object.keys(lexiconMap);
@@ -315,6 +316,7 @@ function switchTab(tab) {
   SFX.click();
   currentTab = tab;
   if (blitzTimer) { clearInterval(blitzTimer); blitzTimer = null; }
+  if (reelTimer) { clearInterval(reelTimer); reelTimer = null; }
   ['pulse', 'idioms', 'reader', 'arena', 'vault'].forEach((t) => {
     $('tab-' + t).classList.toggle('hidden', t !== tab);
   });
@@ -537,6 +539,8 @@ async function lookupWord(word, recordHistory = true) {
   renderVerbSection(w, entry.p || []);
   renderQuickSnap(w, entry);
   renderWordDNA(w);
+  renderWordFormsExtra(w, entry);
+  renderEtymology(w, entry);
   renderMindWeb(w, entry);
   renderWordSpectrum(entry);
   renderCollocations(w, entry);
@@ -546,7 +550,7 @@ async function lookupWord(word, recordHistory = true) {
   renderWordFamily(w);
   await renderSavedNotes(w);
   await refreshVaultStats();
-  if (navigator.onLine && !['apple', 'dog', 'cat'].includes(w) && !w.startsWith('author') && entry.p?.[0] === 'noun') {
+  if (navigator.onLine && !getBundledAiImage(w) && !['apple', 'dog', 'cat'].includes(w) && !w.startsWith('author') && entry.p?.[0] === 'noun') {
     fetchWikiThumbnail(w);
   }
 }
@@ -754,6 +758,50 @@ function buildFallbackExamples(w, pos, def) {
   return [`This is a clear example of a ${w}.`, `Many people talk about ${w} in daily life.`];
 }
 
+function renderWordFormsExtra(w, entry) {
+  const card = $('wordFormsCard');
+  if (!card) return;
+  const forms = (entry?.f || []).filter((pair) => Array.isArray(pair) && pair[0] && pair[1]);
+  if (!forms.length) {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+  card.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+      <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">🔤 Key Word Forms &amp; Inflections</span>
+      <span style="font-size:11px;color:var(--sky);">Tap 🔊 to hear</span>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      ${forms.map(([val, lbl]) => `
+        <button class="pill extra-form-say" data-say="${escHtml(val)}" style="padding:6px 12px;border-color:rgba(56,189,248,0.4);">
+          <span style="font-weight:800;">${escHtml(val)}</span>
+          <span style="font-size:10px;color:var(--muted);">${escHtml(lbl)}</span>
+          <span>🔊</span>
+        </button>`).join('')}
+    </div>`;
+  card.querySelectorAll('.extra-form-say').forEach((b) => {
+    b.onclick = () => speakWord(b.dataset.say, 'en-US');
+  });
+}
+
+function renderEtymology(w, entry) {
+  const card = $('etymologyCard');
+  if (!card) return;
+  const etym = (entry?.e || '').trim();
+  if (!etym) {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+  card.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--warning);">📜 Word Origin / Etymology</span>
+      <span style="font-size:11px;color:var(--muted);">Wiktionary</span>
+    </div>
+    <div style="font-size:13px;line-height:1.5;color:var(--fg);">${linkifyText(etym)}</div>`;
+}
+
 function renderRankedSenses(w, entry) {
   const meanings = entry.m || [];
   const counts = {};
@@ -779,17 +827,24 @@ function renderRankedSenses(w, entry) {
     };
   });
 
+  const regSet = new Set(['formal', 'informal', 'slang', 'literary', 'figurative', 'colloquial', 'US', 'UK', 'British', 'American', 'idiomatic']);
   $('rankedSensesList').innerHTML = meanings.map((m, idx) => {
-    const exList = m[2]?.length >= 2 ? m[2] : [...(m[2] || []), ...buildFallbackExamples(w, m[0], m[1])].slice(0, 3);
+    const exList = (m[2] || []).filter(Boolean);
+    const gramTags = (m[3] || []).filter(Boolean);
+    const badgesHtml = gramTags.map((tg) => `<span class="oxford-tag${regSet.has(tg) ? ' reg' : ''}">${escHtml(tg)}</span>`).join('');
+    const examplesHtml = exList.length
+      ? exList.map((ex) => `<div style="padding-left:10px;border-left:2px solid rgba(99,102,241,0.45);">“${linkifyText(ex)}”</div>`).join('')
+      : `<div style="padding-left:10px;border-left:2px dashed var(--border);font-size:12px;font-style:italic;opacity:0.78;">No verified word-specific example stored for this sense yet — tap <strong>✨ Ask AI</strong> for extra sentences.</div>`;
     return `
     <div class="card sense-card" data-pos="${m[0]}" style="padding:14px;display:flex;flex-direction:column;gap:8px;">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <span style="width:24px;height:24px;border-radius:50%;background:var(--primary);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;">${idx + 1}</span>
         <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px;background:rgba(99,102,241,0.16);color:#818cf8;text-transform:uppercase;">${m[0]}</span>
+        ${badgesHtml}
       </div>
       <div style="font-size:14px;line-height:1.5;padding-left:32px;">${linkifyText(m[1])}</div>
       <div style="padding-left:32px;display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);">
-        ${exList.map((ex) => `<div style="padding-left:10px;border-left:2px solid rgba(99,102,241,0.45);">“${linkifyText(ex)}”</div>`).join('')}
+        ${examplesHtml}
       </div>
     </div>`;
   }).join('');
@@ -1211,6 +1266,7 @@ function selectGameMode(mode) {
   currentGameMode = mode;
   SFX.click();
   if (blitzTimer) { clearInterval(blitzTimer); blitzTimer = null; }
+  if (reelTimer) { clearInterval(reelTimer); reelTimer = null; }
   document.querySelectorAll('.gmode-btn').forEach((b) => {
     b.className = b.dataset.mode === mode ? 'btn btn-primary gmode-btn' : 'btn gmode-btn';
   });
@@ -1226,6 +1282,171 @@ function selectGameMode(mode) {
   const pos = entry?.p?.[0] || 'word';
   const posAll = (entry?.p || [pos]).map((x) => x.toUpperCase()).join(' · ');
   const related = getRelatedWords(w, entry);
+
+  if (mode === 'reel') {
+    const aiBg = getBundledAiImage(w) || AI_ZONE_IMAGES.bubbles;
+    const rawEx = entry?.m?.[0]?.[2]?.[0] || buildFallbackExamples(w, pos, def)[0];
+    const exMasked = rawEx.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\w*`, 'ig'), '_____');
+    const frames = [
+      { tag: 'SCENE 1 / 4 · VISUAL CLUE', title: `${posAll} · Watch the scene!`, caption: dna.prefix || dna.suffix ? `Contains ${dna.prefix ? dna.prefix.part + ' ' : ''}${dna.suffix ? '…' + dna.suffix.part : ''}` : 'Focus on the visual scene & feel.' },
+      { tag: 'SCENE 2 / 4 · DNA & ORIGIN', title: `Core Root: “${dna.core.part}”`, caption: dna.core.meaning },
+      { tag: 'SCENE 3 / 4 · REAL CONTEXT', title: 'Complete the sentence mentally:', caption: `“${exMasked}”` },
+      { tag: 'SCENE 4 / 4 · FINAL REVEAL', title: `“${w}”`, caption: dnaSummary }
+    ];
+    let step = 0;
+    let paused = false;
+    const distractors = getDistractorWords([w, ...related], pos, 2);
+    const opts = shuffleArr([
+      { t: dnaSummary, ok: true },
+      ...distractors.map((d) => ({ t: d.def, ok: false }))
+    ]);
+
+    body.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+        <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🎬 LexiReel — Visual Motion Reel: “${escHtml(w)}”</span>
+        <div style="display:flex;gap:6px;">
+          <button id="reelAudioBtn" class="pill" style="cursor:pointer;">🔊 Say Word</button>
+          <button id="reelToggleBtn" class="pill" style="cursor:pointer;">⏸ Pause</button>
+          <button id="reelRestartBtn" class="pill" style="cursor:pointer;">↺ Replay</button>
+        </div>
+      </div>
+      <div class="reel-stage">
+        <img id="reelBgImg" class="reel-bg-img" src="${aiBg}" alt="${escHtml(w)}" />
+        <div class="reel-overlay">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span id="reelTag" style="font-size:10px;font-weight:800;letter-spacing:0.08em;padding:3px 9px;border-radius:999px;background:rgba(99,102,241,0.75);">${frames[0].tag}</span>
+            <span style="font-size:10px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(15,23,42,0.72);">${getBundledAiImage(w) ? '✨ AI Scene' : '🎨 Motion Scene'}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            <div id="reelTitle" style="font-size:19px;font-weight:800;text-shadow:0 2px 10px rgba(0,0,0,0.65);">${escHtml(frames[0].title)}</div>
+            <div id="reelCap" style="font-size:13px;line-height:1.4;color:#e2e8f0;text-shadow:0 1px 6px rgba(0,0,0,0.75);">${escHtml(frames[0].caption)}</div>
+            <div style="height:5px;border-radius:99px;background:rgba(255,255,255,0.22);overflow:hidden;margin-top:4px;">
+              <div id="reelProgBar" style="height:100%;width:25%;background:linear-gradient(90deg,#38bdf8,#10b981);transition:width 0.35s ease;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="font-size:14px;font-weight:600;">Guess the meaning of <strong>“${escHtml(w)}”</strong> before the reel finishes:</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;">${escHtml(o.t)}</button>`).join('')}
+      </div>
+      <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+
+    const paintFrame = () => {
+      const f = frames[step];
+      if (!$('reelTag')) return;
+      $('reelTag').textContent = f.tag;
+      $('reelTitle').textContent = f.title;
+      $('reelCap').textContent = f.caption;
+      $('reelProgBar').style.width = `${((step + 1) / frames.length) * 100}%`;
+    };
+    const startLoop = () => {
+      if (reelTimer) clearInterval(reelTimer);
+      reelTimer = setInterval(() => {
+        if (paused) return;
+        step = (step + 1) % frames.length;
+        paintFrame();
+      }, 2600);
+    };
+    startLoop();
+    $('reelAudioBtn').onclick = () => speakWord(w, 'en-US');
+    $('reelToggleBtn').onclick = () => {
+      paused = !paused;
+      $('reelToggleBtn').textContent = paused ? '▶ Play' : '⏸ Pause';
+      $('reelBgImg').classList.toggle('paused', paused);
+    };
+    $('reelRestartBtn').onclick = () => {
+      step = 0; paused = false;
+      $('reelToggleBtn').textContent = '⏸ Pause';
+      $('reelBgImg').classList.remove('paused');
+      paintFrame();
+    };
+    wireGameOptHandlers(body, w, 20, () => {
+      step = 3;
+      paintFrame();
+      if (reelTimer) { clearInterval(reelTimer); reelTimer = null; }
+    });
+    return;
+  }
+
+  if (mode === 'bubbles') {
+    const truths = [];
+    const seenT = new Set();
+    const addTruth = (text) => {
+      const t = (text || '').trim();
+      if (!t || seenT.has(t.toLowerCase()) || truths.length >= 3) return;
+      seenT.add(t.toLowerCase());
+      truths.push({ text: t, ok: true });
+    };
+    addTruth(dnaSummary);
+    if (dna.prefix) addTruth(`Prefix: ${dna.prefix.part} (${simplifyMeaningText(dna.prefix.meaning)})`);
+    if (dna.suffix) addTruth(`Suffix: ${dna.suffix.part}`);
+    for (const rel of related) {
+      if (truths.length >= 3) break;
+      addTruth(rel);
+    }
+    if (truths.length < 3 && entry?.m?.[1]?.[1]) addTruth(simplifyMeaningText(entry.m[1][1]));
+    if (truths.length < 3) addTruth(`POS: ${pos}`);
+    if (truths.length < 3) addTruth(`Core: ${dna.core.part}`);
+
+    const decoys = getDistractorWords([w, ...related], pos, 4).map((d) => ({ text: d.w, ok: false }));
+    const bubbles = shuffleArr([...truths, ...decoys.slice(0, 3)]);
+    let poppedOk = 0;
+    let lives = 3;
+
+    body.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+        <span style="font-size:12px;font-weight:800;color:var(--sky);text-transform:uppercase;">🫧 Bubble Pop Arena — Target: “${escHtml(w)}”</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span id="bubProg" class="pill" style="font-size:11px;color:var(--success);border-color:var(--success);">Popped: 0 / ${truths.length}</span>
+          <span id="bubLives" class="pill" style="font-size:11px;color:var(--warning);border-color:var(--warning);">❤️ ${lives}/3</span>
+        </div>
+      </div>
+      <div style="font-size:13px;color:var(--muted);">Pop all <strong>${truths.length} bubbles</strong> that belong to <strong>“${escHtml(w)}”</strong> (meanings, affixes, or cousins) and avoid decoys!</div>
+      <div class="bubble-stage">
+        ${bubbles.map((b) => `<button class="bubble-orb" data-ok="${b.ok ? '1' : '0'}">${escHtml(b.text)}</button>`).join('')}
+      </div>
+      <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
+
+    body.querySelectorAll('.bubble-orb').forEach((orb) => {
+      orb.onclick = () => {
+        if (lives <= 0 || poppedOk >= truths.length) return;
+        const fb = $('gameFb');
+        fb.classList.remove('hidden');
+        if (orb.dataset.ok === '1') {
+          orb.classList.add('popped');
+          poppedOk += 1;
+          awardArenaXP(10, w);
+          $('bubProg').textContent = `Popped: ${poppedOk} / ${truths.length}`;
+          if (poppedOk >= truths.length) {
+            SFX.fanfare();
+            awardArenaXP(15, w);
+            fb.style.color = 'var(--success)';
+            fb.innerHTML = `🎉 All matching bubbles popped for “${escHtml(w)}”! (+15 Bonus XP) <button id="bubReplay" class="btn btn-primary" style="margin-left:8px;">Play Again</button>`;
+            $('bubReplay').onclick = () => selectGameMode('bubbles');
+          } else {
+            SFX.success();
+            fb.style.color = 'var(--success)';
+            fb.textContent = `✓ Popped a match! (${poppedOk}/${truths.length})`;
+          }
+        } else {
+          SFX.error();
+          orb.classList.add('wrong');
+          lives -= 1;
+          $('bubLives').textContent = `❤️ ${lives}/3`;
+          if (lives <= 0) {
+            fb.style.color = 'var(--error)';
+            fb.innerHTML = `Out of lives! <button id="bubReplay" class="btn btn-primary" style="margin-left:8px;">Try Again</button>`;
+            $('bubReplay').onclick = () => selectGameMode('bubbles');
+          } else {
+            fb.style.color = 'var(--error)';
+            fb.textContent = '✗ Decoy bubble — watch for words linked to your target!';
+          }
+        }
+      };
+    });
+    return;
+  }
 
   if (mode === 'dna-split') {
     const sketch = getAnimatedCoreVisualSVG(w, entry);
@@ -1631,18 +1852,22 @@ function selectGameMode(mode) {
       ]);
       const pct = Math.min(100, Math.round((lap / 5) * 100));
 
+      const runnerArt = getBundledAiImage(w);
       body.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
           <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🏃 Word Runner — Target: “${escHtml(w)}”</span>
           <span id="blitzTime" style="font-weight:800;color:var(--warning);">⏱ ${timeLeft}s · 🔥 Streak ${streak}</span>
         </div>
-        <div class="subcard" style="padding:8px 12px;display:flex;flex-direction:column;gap:5px;">
-          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-weight:700;">
-            <span>Track Progress (${lap}/5 Laps)</span>
-            <span>🏁 Finish</span>
-          </div>
-          <div style="height:10px;border-radius:99px;background:var(--border);overflow:hidden;position:relative;">
-            <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,var(--primary),var(--success));transition:width 0.25s;"></div>
+        <div class="subcard" style="padding:10px 12px;display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,rgba(14,116,144,0.18),rgba(99,102,241,0.18),rgba(16,185,129,0.18));">
+          ${runnerArt ? `<img src="${runnerArt}" alt="${escHtml(w)}" style="width:52px;height:52px;object-fit:cover;border-radius:10px;border:1px solid rgba(56,189,248,0.5);flex-shrink:0;" />` : ''}
+          <div style="flex:1;display:flex;flex-direction:column;gap:5px;">
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-weight:700;">
+              <span><span class="runner-avatar">🏃</span> Track Progress (${lap}/5 Laps)</span>
+              <span>🏁 Finish</span>
+            </div>
+            <div style="height:10px;border-radius:99px;background:var(--border);overflow:hidden;position:relative;">
+              <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,var(--primary),var(--success));transition:width 0.25s;"></div>
+            </div>
           </div>
         </div>
         <div style="font-size:15px;font-weight:700;">${qObj.prompt}</div>

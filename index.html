@@ -172,6 +172,12 @@
       <!-- 🧬 WORD DNA (HIDES EMPTY PREFIX/SUFFIX) -->
       <div id="wordDnaCard" class="card animate-in" style="padding:16px;display:flex;flex-direction:column;gap:10px;"></div>
 
+      <!-- 🔤 KEY INFLECTIONS (OXFORD PLURAL / COMPARATIVE / SUPERLATIVE) -->
+      <div id="wordFormsCard" class="card hidden animate-in" style="padding:14px;display:flex;flex-direction:column;gap:8px;"></div>
+
+      <!-- 📜 WORD ORIGIN / ETYMOLOGY (WIKTIONARY) -->
+      <div id="etymologyCard" class="card hidden animate-in" style="padding:14px;border-color:rgba(245,158,11,0.35);display:flex;flex-direction:column;gap:6px;"></div>
+
       <!-- 🕸️ MIND WEB -->
       <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:10px;">
         <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
@@ -281,6 +287,8 @@
 
         <div class="no-scrollbar" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;">
           <button class="btn btn-primary gmode-btn" data-mode="dna-split">🧬 Visual DNA</button>
+          <button class="btn gmode-btn" data-mode="reel">🎬 LexiReel</button>
+          <button class="btn gmode-btn" data-mode="bubbles">🫧 Bubble Pop</button>
           <button class="btn gmode-btn" data-mode="dna-build">🧩 DNA Snap Puzzle</button>
           <button class="btn gmode-btn" data-mode="dna-quiz">🔬 Affix Match</button>
           <button class="btn gmode-btn" data-mode="root-detective">🕵️ Word Detective</button>
@@ -432,6 +440,6 @@
     </div>
   </aside>
 
-  <script type="module" src="./js/app.js?v=10"></script>
+  <script type="module" src="./js/app.js?v=11"></script>
 </body>
 </html>

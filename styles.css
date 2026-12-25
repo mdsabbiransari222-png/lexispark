@@ -98,3 +98,77 @@ body {
 }
 .flip-front { background: rgba(99, 102, 241, 0.12); border: 1px solid rgba(99, 102, 241, 0.35); font-weight: 700; }
 .flip-back { transform: rotateY(180deg); background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.45); color: var(--success); font-weight: 600; }
+
+/* Oxford Grammar / Register tags */
+.oxford-tag {
+  font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 6px;
+  background: rgba(56, 189, 248, 0.13); color: var(--sky);
+  border: 1px solid rgba(56, 189, 248, 0.28); text-transform: lowercase;
+}
+.oxford-tag.reg {
+  background: rgba(245, 158, 11, 0.13); color: var(--warning);
+  border-color: rgba(245, 158, 11, 0.3);
+}
+
+/* LexiReel Cinematic Motion Stage */
+@keyframes reelKenBurns {
+  0% { transform: scale(1) translate(0%, 0%); }
+  50% { transform: scale(1.14) translate(-2%, -1.5%); }
+  100% { transform: scale(1.04) translate(2%, 1%); }
+}
+.reel-stage {
+  position: relative; width: 100%; height: 228px; border-radius: 16px;
+  overflow: hidden; border: 1px solid rgba(99, 102, 241, 0.45);
+  background: radial-gradient(circle at 30% 25%, #1e1b4b, #0b1020);
+}
+.reel-bg-img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  animation: reelKenBurns 11s ease-in-out infinite alternate;
+  filter: brightness(0.72);
+}
+.reel-bg-img.paused { animation-play-state: paused; }
+.reel-overlay {
+  position: absolute; inset: 0; padding: 14px;
+  display: flex; flex-direction: column; justify-content: space-between;
+  background: linear-gradient(180deg, rgba(11,16,32,0.55) 0%, rgba(11,16,32,0.18) 45%, rgba(11,16,32,0.88) 100%);
+  color: #f8fafc;
+}
+
+/* Bubble Pop Arena */
+@keyframes bubbleFloat {
+  0%, 100% { transform: translateY(0px) translateX(0px); }
+  50% { transform: translateY(-10px) translateX(5px); }
+}
+@keyframes bubblePop {
+  0% { transform: scale(1); opacity: 1; }
+  45% { transform: scale(1.28); opacity: 0.7; }
+  100% { transform: scale(0.2); opacity: 0; }
+}
+.bubble-stage {
+  position: relative; width: 100%; min-height: 265px; border-radius: 16px;
+  overflow: hidden; border: 1px solid rgba(56, 189, 248, 0.45);
+  background: #0b2239 url('./assets/ai/zone_bubbles.jpg') center/cover no-repeat;
+  padding: 14px; display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: center; align-content: center; gap: 12px;
+}
+.bubble-orb {
+  min-width: 112px; max-width: 195px; padding: 12px 15px;
+  border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.38), rgba(14,116,144,0.48) 58%, rgba(30,58,138,0.68));
+  color: #ffffff; font-size: 12px; font-weight: 700; text-align: center;
+  backdrop-filter: blur(6px); box-shadow: 0 8px 22px rgba(2,132,199,0.28), inset 0 2px 8px rgba(255,255,255,0.35);
+  cursor: pointer; animation: bubbleFloat 3.4s ease-in-out infinite;
+  transition: border-color 0.15s, background 0.15s;
+}
+.bubble-orb:nth-child(2n) { animation-duration: 4.1s; animation-delay: 0.4s; }
+.bubble-orb:nth-child(3n) { animation-duration: 3.7s; animation-delay: 0.8s; }
+.bubble-orb:hover { border-color: #fde047; }
+.bubble-orb.popped { animation: bubblePop 0.32s forwards ease-out; pointer-events: none; }
+.bubble-orb.wrong { border-color: #fb7185; background: rgba(225,29,72,0.55); }
+
+/* Runner Track Motion */
+@keyframes runnerDash {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+.runner-avatar { display: inline-block; animation: runnerDash 0.45s ease-in-out infinite; font-size: 18px; }

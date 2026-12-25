@@ -572,18 +572,51 @@ export function getVerbForms(word, posList = []) {
   };
 }
 
+export const AI_WORD_IMAGES = {
+  apple: './assets/ai/apple.jpg',
+  author: './assets/ai/author.jpg',
+  authoritative: './assets/ai/author.jpg',
+  authoritarian: './assets/ai/author.jpg',
+  authority: './assets/ai/author.jpg',
+  authorship: './assets/ai/author.jpg',
+  dog: './assets/ai/dog.jpg',
+  get: './assets/ai/get.jpg',
+  gratitude: './assets/ai/gratitude.jpg',
+  incomprehensible: './assets/ai/incomprehensible.jpg',
+  'look up': './assets/ai/look_up.jpg',
+  'break the ice': './assets/ai/break_the_ice.jpg',
+  'piece of cake': './assets/ai/piece_of_cake.jpg',
+  prompt: './assets/ai/prompt.jpg',
+  prototype: './assets/ai/prototype.jpg',
+  resilient: './assets/ai/resilient.jpg'
+};
+
+export const AI_ZONE_IMAGES = {
+  bubbles: './assets/ai/zone_bubbles.jpg'
+};
+
+export function getBundledAiImage(word) {
+  return AI_WORD_IMAGES[(word || '').toLowerCase().trim()] || null;
+}
+
 export function getAnimatedCoreVisualSVG(word, entry, cachedImageUrl = null) {
   const w = word.toLowerCase();
   const cat = entry?.c || 'general';
   const pos = (entry?.p?.[0] || 'word').toLowerCase();
   const shortDef = simplifyMeaningText(entry?.m?.[0]?.[1] || '');
+  const bundledAi = getBundledAiImage(w);
+  const imgSrc = cachedImageUrl || bundledAi;
 
-  if (cachedImageUrl) {
+  if (imgSrc) {
+    const badgeText = bundledAi && !cachedImageUrl ? '✨ AI Visual · Offline' : '🌐 Real Photo';
     return `<div style="display:flex;align-items:center;gap:14px;justify-content:center;flex-wrap:wrap;">
-      <img src="${cachedImageUrl}" alt="${word}" style="width:128px;height:128px;object-fit:cover;border-radius:16px;border:2px solid rgba(99,102,241,0.5);box-shadow:0 8px 24px rgba(0,0,0,0.28);" />
+      <div style="position:relative;flex-shrink:0;">
+        <img src="${imgSrc}" alt="${word}" style="width:142px;height:142px;object-fit:cover;border-radius:16px;border:2px solid rgba(99,102,241,0.55);box-shadow:0 10px 26px rgba(0,0,0,0.34);display:block;" />
+        <span style="position:absolute;bottom:6px;left:6px;right:6px;font-size:9px;font-weight:800;text-align:center;padding:2px 6px;border-radius:999px;background:rgba(11,16,32,0.78);color:#e2e8f0;backdrop-filter:blur(4px);">${badgeText}</span>
+      </div>
       <div style="text-align:left;max-width:210px;">
-        <div style="font-size:18px;font-weight:800;">${word}</div>
-        <div style="font-size:12px;color:var(--muted);margin-top:4px;">${shortDef}</div>
+        <div style="font-size:20px;font-weight:800;line-height:1.15;">${word}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:5px;line-height:1.38;">${shortDef}</div>
       </div>
     </div>`;
   }
@@ -717,6 +750,16 @@ export function getAnimatedCoreVisualSVG(word, entry, cachedImageUrl = null) {
 
 export function getIdiomVisualSVG(phrase) {
   const p = (phrase || '').toLowerCase();
+  const aiMatch = getBundledAiImage(p)
+    || (p.includes('break the ice') ? AI_WORD_IMAGES['break the ice'] : null)
+    || (p.includes('piece of cake') ? AI_WORD_IMAGES['piece of cake'] : null)
+    || (p.includes('look up') ? AI_WORD_IMAGES['look up'] : null);
+  if (aiMatch) {
+    return `<div style="position:relative;border-radius:14px;overflow:hidden;border:1px solid rgba(99,102,241,0.45);height:132px;background:#0b1020;">
+      <img src="${aiMatch}" alt="${phrase}" style="width:100%;height:100%;object-fit:cover;display:block;" />
+      <div style="position:absolute;inset:auto 0 0 0;padding:6px 10px;background:linear-gradient(transparent,rgba(11,16,32,0.88));font-size:11px;font-weight:800;color:#fff;text-align:center;">✨ ${phrase}</div>
+    </div>`;
+  }
   if (p.includes('break the ice')) {
     return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
       <rect x="10" y="10" width="300" height="90" rx="14" fill="#38bdf8" fill-opacity="0.12" stroke="#38bdf8" stroke-opacity="0.4"/>
