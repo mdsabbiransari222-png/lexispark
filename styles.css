@@ -1,0 +1,100 @@
+:root {
+  --bg: #0b1020;
+  --card: #121a30;
+  --card-2: #17223f;
+  --border: rgba(148, 163, 184, 0.2);
+  --fg: #f1f5f9;
+  --muted: #94a3b8;
+  --primary: #6366f1;
+  --primary-fg: #ffffff;
+  --success: #10b981;
+  --warning: #f59e0b;
+  --error: #f43f5e;
+  --sky: #38bdf8;
+}
+
+html.light {
+  --bg: #f8fafc;
+  --card: #ffffff;
+  --card-2: #f1f5f9;
+  --border: rgba(15, 23, 42, 0.12);
+  --fg: #0f172a;
+  --muted: #475569;
+  --primary: #4f46e5;
+  --primary-fg: #ffffff;
+  --success: #059669;
+  --warning: #d97706;
+  --error: #e11d48;
+  --sky: #0284c7;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.app-shell { max-width: 920px; margin: 0 auto; padding: 16px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; }
+.subcard { background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 14px; border-radius: 12px; font-size: 13px; font-weight: 600;
+  border: 1px solid var(--border); background: var(--card); color: var(--fg);
+  cursor: pointer; transition: transform 0.12s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+.btn:hover { border-color: var(--primary); }
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+.pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--border); background: var(--card); color: var(--fg); cursor: pointer;
+}
+.pill:hover { border-color: var(--primary); }
+.tap-word {
+  cursor: pointer; border-bottom: 1px dashed currentColor; border-radius: 3px; padding: 0 2px;
+  transition: background-color 0.15s, color 0.15s;
+}
+.tap-word:hover { background: rgba(99, 102, 241, 0.2); color: var(--primary); }
+.map-node { cursor: pointer; transition: opacity 0.18s ease, transform 0.18s ease; }
+.map-node:hover { opacity: 0.85; transform: scale(1.03); transform-origin: center; }
+.hidden { display: none !important; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes float3D {
+  0%, 100% { transform: perspective(650px) rotateY(-5deg) translateY(0px); }
+  50% { transform: perspective(650px) rotateY(5deg) translateY(-5px); }
+}
+@keyframes pulseMic {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.55); }
+  50% { box-shadow: 0 0 0 9px rgba(244, 63, 94, 0); }
+}
+@keyframes popCelebrate {
+  0% { transform: scale(0.95); }
+  50% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+.animate-in { animation: fadeSlideIn 0.24s ease-out; }
+.card-3d { animation: float3D 4.8s ease-in-out infinite; transform-style: preserve-3d; }
+.mic-listening { animation: pulseMic 1.1s infinite; border-color: var(--error) !important; color: var(--error) !important; }
+.celebrate { animation: popCelebrate 0.35s ease-out; }
+
+/* 3D Flip Card */
+.flip-card { perspective: 900px; cursor: pointer; height: 96px; }
+.flip-inner { transition: transform 0.48s cubic-bezier(0.4, 0.2, 0.2, 1); transform-style: preserve-3d; position: relative; width: 100%; height: 100%; }
+.flip-card.flipped .flip-inner { transform: rotateY(180deg); }
+.flip-front, .flip-back {
+  position: absolute; inset: 0; backface-visibility: hidden; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; text-align: center;
+}
+.flip-front { background: rgba(99, 102, 241, 0.12); border: 1px solid rgba(99, 102, 241, 0.35); font-weight: 700; }
+.flip-back { transform: rotateY(180deg); background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.45); color: var(--success); font-weight: 600; }

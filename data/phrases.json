@@ -1,0 +1,133 @@
+[
+  {
+    "phrase": "get over",
+    "type": "Phrasal Verb",
+    "source": "Wiktionary · WordNet",
+    "meanings": [
+      { "rank": 1, "meaning": "Recover from an illness, sadness, or shock.", "easy": ["It took him three days to get over his cold.", "She finally got over the flu."], "complex": ["Even after switching careers, she struggled to get over the disappointment of losing her first business."] },
+      { "rank": 2, "meaning": "Overcome or solve a difficult problem or barrier.", "easy": ["We need to get over this small problem first."], "complex": ["Once the engineering team got over the battery issue, production moved smoothly."] }
+    ]
+  },
+  {
+    "phrase": "get along",
+    "type": "Phrasal Verb",
+    "source": "Wiktionary · WordNet",
+    "meanings": [
+      { "rank": 1, "meaning": "Have a friendly, peaceful relationship with someone.", "easy": ["My neighbors and I get along very well."], "complex": ["Despite opposite working styles, the two designers get along remarkably well."] },
+      { "rank": 2, "meaning": "Manage or make progress in a situation.", "easy": ["How are you getting along at your new school?"], "complex": ["Remote teams find it hard to get along without reliable tools."] }
+    ]
+  },
+  {
+    "phrase": "get up",
+    "type": "Phrasal Verb",
+    "source": "Wiktionary · WordNet",
+    "meanings": [
+      { "rank": 1, "meaning": "Wake up and leave bed, or stand up from sitting.", "easy": ["I usually get up at 6:30 in the morning."], "complex": ["No matter how late she stays up studying, she manages to get up before sunrise."] }
+    ]
+  },
+  {
+    "phrase": "break the ice",
+    "type": "Idiom",
+    "source": "Wiktionary · Idiom Lexicon",
+    "meanings": [
+      { "rank": 1, "meaning": "Say or do something friendly to remove awkward silence among strangers.", "easy": ["He told a short joke to break the ice."], "complex": ["During the tense negotiation, the host shared a lighthearted story to break the ice and build trust."] }
+    ]
+  },
+  {
+    "phrase": "give up",
+    "type": "Phrasal Verb",
+    "source": "Wiktionary · WordNet",
+    "meanings": [
+      { "rank": 1, "meaning": "Stop trying to do something because it feels too hard.", "easy": ["Don't give up—you are almost finished!"], "complex": ["Although the marathon was exhausting, she refused to give up before crossing the finish line."] },
+      { "rank": 2, "meaning": "Quit a habit or stop doing something regularly.", "easy": ["She decided to give up sugary drinks."], "complex": ["Giving up late-night screen time significantly improved his sleep quality."] }
+    ]
+  },
+  {
+    "phrase": "piece of cake",
+    "type": "Idiom",
+    "source": "Wiktionary · Idiom Lexicon",
+    "meanings": [
+      { "rank": 1, "meaning": "Something that is very easy to do.", "easy": ["That math quiz was a piece of cake!"], "complex": ["After practicing for six months, passing the certification exam felt like a piece of cake."] }
+    ]
+  },
+  {
+    "phrase": "figure out",
+    "type": "Phrasal Verb",
+    "source": "Wiktionary · WordNet",
+    "meanings": [
+      { "rank": 1, "meaning": "Understand or solve something after thinking carefully.", "easy": ["Can you figure out this puzzle?"], "complex": ["Scientists spent years trying to figure out why the signal appeared every sixteen days."] }
+    ]
+  },
+  {
+    "phrase": "look forward to",
+    "type": "Phrasal Verb",
+    "source": "Wiktionary · WordNet",
+    "meanings": [
+      { "rank": 1, "meaning": "Feel excited and happy about something that is going to happen.", "easy": ["I look forward to seeing you next week."], "complex": ["After months of remote collaboration, the team is looking forward to meeting in person."] }
+    ]
+  },
+  {
+    "phrase": "spill the beans",
+    "type": "Idiom",
+    "source": "Wiktionary · Idiom Lexicon",
+    "meanings": [
+      { "rank": 1, "meaning": "Accidentally or carelessly reveal a secret.", "easy": ["Don't spill the beans about the surprise party!"], "complex": ["An insider accidentally spilled the beans about the product launch weeks before the press event."] }
+    ]
+  },
+  {
+    "phrase": "under the weather",
+    "type": "Idiom",
+    "source": "Wiktionary · Idiom Lexicon",
+    "meanings": [
+      { "rank": 1, "meaning": "Feeling slightly sick, tired, or unwell.", "easy": ["I'm feeling a bit under the weather today."], "complex": ["Although she was slightly under the weather, she still delivered an impressive presentation."] }
+    ]
+  },
+  {
+    "phrase": "hit the nail on the head",
+    "type": "Idiom",
+    "source": "Wiktionary · Idiom Lexicon",
+    "meanings": [
+      { "rank": 1, "meaning": "Describe or identify the exact truth or cause of a situation.", "easy": ["You hit the nail on the head with that answer!"], "complex": ["Her diagnosis hit the nail on the head, saving the engineering team days of debugging."] }
+    ]
+  },
+  {
+    "phrase": "once in a blue moon",
+    "type": "Idiom",
+    "source": "Wiktionary · Idiom Lexicon",
+    "meanings": [
+      { "rank": 1, "meaning": "Something that happens very rarely.", "easy": ["We only eat fast food once in a blue moon."], "complex": ["Opportunities to watch a total solar eclipse from your own backyard happen once in a blue moon."] }
+    ]
+  },
+  {
+    "phrase": "call it a day",
+    "type": "Idiom",
+    "source": "Wiktionary · Idiom Lexicon",
+    "meanings": [
+      { "rank": 1, "meaning": "Stop working on something for the rest of the day.", "easy": ["It's 6 PM—let's call it a day."], "complex": ["After resolving the critical server issue, the exhausted developers decided to call it a day."] }
+    ]
+  },
+  {
+    "phrase": "run out of",
+    "type": "Phrasal Verb",
+    "source": "Wiktionary · WordNet",
+    "meanings": [
+      { "rank": 1, "meaning": "Use up all of something so none is left.", "easy": ["We ran out of milk this morning."], "complex": ["Electric vehicles warn drivers well before the battery runs out of charge."] }
+    ]
+  },
+  {
+    "phrase": "put off",
+    "type": "Phrasal Verb",
+    "source": "Wiktionary · WordNet",
+    "meanings": [
+      { "rank": 1, "meaning": "Delay or postpone something until a later time.", "easy": ["Don't put off your homework until midnight."], "complex": ["They had to put off the outdoor ceremony due to unexpected heavy rainfall."] }
+    ]
+  },
+  {
+    "phrase": "hang in there",
+    "type": "Idiom",
+    "source": "Wiktionary · Idiom Lexicon",
+    "meanings": [
+      { "rank": 1, "meaning": "Stay strong and do not give up during a hard time.", "easy": ["Hang in there—things will get better soon!"], "complex": ["When starting a difficult course, friends remind you to hang in there until concepts click."] }
+    ]
+  }
+]

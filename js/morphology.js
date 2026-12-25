@@ -1,0 +1,724 @@
+// Word DNA (Verified Root Definitions + Bound Latin/Greek Roots), Word Family, 110+ Irregular Verbs & Visuals
+
+const PREFIXES = [
+  ['un', '“not” / opposite'],
+  ['in', '“not” / into'],
+  ['im', '“not” (before b, m, p)'],
+  ['il', '“not” (before l)'],
+  ['ir', '“not” (before r)'],
+  ['dis', '“not” / apart / reverse'],
+  ['mis', '“wrongly” / badly'],
+  ['re', '“again” / back'],
+  ['pre', '“before”'],
+  ['post', '“after”'],
+  ['sub', '“under” / below'],
+  ['super', '“above” / beyond'],
+  ['inter', '“between” / among'],
+  ['trans', '“across” / change'],
+  ['over', '“too much” / above'],
+  ['under', '“beneath” / too little'],
+  ['anti', '“against”'],
+  ['auto', '“self”'],
+  ['bio', '“life” / living'],
+  ['tele', '“far / distant”'],
+  ['micro', '“tiny / small”'],
+  ['macro', '“large / big”'],
+  ['multi', '“many”'],
+  ['non', '“not”'],
+  ['co', '“together / with”'],
+  ['con', '“together / thoroughly”'],
+  ['com', '“together / with”'],
+  ['ex', '“out / former”'],
+  ['de', '“down / away / undo”']
+];
+
+const SUFFIXES = [
+  ['ableness', '“state of being capable of”'],
+  ['ibility', '“ability to be”'],
+  ['itarian', '“person or system favoring”'],
+  ['itative', '“having the power or quality of”'],
+  ['ative', '“tending to / having quality of”'],
+  ['ation', '“process or result of”'],
+  ['ition', '“action or state of”'],
+  ['tion', '“action or state”'],
+  ['sion', '“action or state”'],
+  ['ment', '“result or means of”'],
+  ['ness', '“quality or state of”'],
+  ['able', '“capable of being”'],
+  ['ible', '“capable of being”'],
+  ['ient', '“tending to / having quality of”'],
+  ['ant', '“doing / causing / person who”'],
+  ['ent', '“doing / having quality of”'],
+  ['less', '“without”'],
+  ['ful', '“full of”'],
+  ['ous', '“having the quality of”'],
+  ['ive', '“tending to / doing”'],
+  ['ity', '“state or quality of”'],
+  ['ship', '“status, skill, or role of”'],
+  ['hood', '“state or group of”'],
+  ['ism', '“belief, system, or practice”'],
+  ['ist', '“person who practices”'],
+  ['ize', '“to make or become”'],
+  ['ise', '“to make or become”'],
+  ['ify', '“to make or cause to be”'],
+  ['ing', '“ongoing action / state”'],
+  ['ed', '“past / completed”'],
+  ['er', '“one who / more”'],
+  ['est', '“most”'],
+  ['ly', '“in a … manner”']
+];
+
+// Classical bound Latin/Greek roots so broken pieces ALWAYS show a real meaning!
+const BOUND_ROOTS = [
+  ['sil', 'Latin salire — “leap, jump, or spring” (bounce back)'],
+  ['sal', 'Latin salire — “leap, jump, or spring”'],
+  ['comprehend', '“grasp together / fully understand”'],
+  ['prehens', 'Latin prehendere — “grasp or seize”'],
+  ['spect', 'Latin spectare — “look at, watch, or see”'],
+  ['spic', 'Latin specere — “look or observe”'],
+  ['duc', 'Latin ducere — “lead, guide, or bring”'],
+  ['duct', 'Latin ductus — “lead, channel, or guide”'],
+  ['port', 'Latin portare — “carry or bring”'],
+  ['scrib', 'Latin scribere — “write”'],
+  ['script', 'Latin scriptum — “written”'],
+  ['mit', 'Latin mittere — “send or let go”'],
+  ['miss', 'Latin missum — “sent”'],
+  ['vert', 'Latin vertere — “turn or change direction”'],
+  ['vers', 'Latin versum — “turned”'],
+  ['dict', 'Latin dicere — “say, speak, or declare”'],
+  ['fac', 'Latin facere — “make or do”'],
+  ['fact', 'Latin factum — “made or done”'],
+  ['fect', 'Latin facere — “make, shape, or do”'],
+  ['fic', 'Latin facere — “make or produce”'],
+  ['cred', 'Latin credere — “believe or trust”'],
+  ['vid', 'Latin videre — “see”'],
+  ['vis', 'Latin visum — “seen / sight”'],
+  ['aud', 'Latin audire — “hear or listen”'],
+  ['struct', 'Latin struere — “build or arrange”'],
+  ['rupt', 'Latin rumpere — “break or burst”'],
+  ['tract', 'Latin trahere — “pull or drag”'],
+  ['pend', 'Latin pendere — “hang or weigh”'],
+  ['pens', 'Latin pensare — “weigh or pay”'],
+  ['pos', 'Latin ponere — “put or place”'],
+  ['pon', 'Latin ponere — “put or place”'],
+  ['fer', 'Latin ferre — “bear, carry, or bring”'],
+  ['gen', 'Greek/Latin gen — “birth, origin, or produce”'],
+  ['cogn', 'Latin cognoscere — “know or learn”'],
+  ['sent', 'Latin sentire — “feel or perceive”'],
+  ['sens', 'Latin sensus — “feeling or sense”'],
+  ['cap', 'Latin capere — “take or seize”'],
+  ['cept', 'Latin captum — “taken or grasped”'],
+  ['cip', 'Latin capere — “take or hold”'],
+  ['ten', 'Latin tenere — “hold or keep”'],
+  ['tain', 'Latin tenere — “hold”'],
+  ['ven', 'Latin venire — “come”'],
+  ['vent', 'Latin ventum — “come”'],
+  ['grad', 'Latin gradi — “step or go”'],
+  ['gress', 'Latin gressus — “step or walk”'],
+  ['cur', 'Latin currere — “run or flow”'],
+  ['curs', 'Latin cursus — “run or course”'],
+  ['mob', 'Latin movere — “move”'],
+  ['mot', 'Latin motus — “move or motion”'],
+  ['flu', 'Latin fluere — “flow”'],
+  ['flux', 'Latin fluxus — “flow”'],
+  ['lum', 'Latin lumen — “light”'],
+  ['luc', 'Latin lux — “light, clear”'],
+  ['vac', 'Latin vacuus — “empty”'],
+  ['nov', 'Latin novus — “new”'],
+  ['viv', 'Latin vivere — “live”'],
+  ['vit', 'Latin vita — “life”'],
+  ['morph', 'Greek morphe — “form or shape”'],
+  ['phil', 'Greek philos — “love or fondness”'],
+  ['phob', 'Greek phobos — “fear”'],
+  ['arch', 'Greek arkhein — “chief, ruler, or origin”'],
+  ['chron', 'Greek khronos — “time”'],
+  ['graph', 'Greek graphein — “write or draw”'],
+  ['gram', 'Greek gramma — “letter, written mark”'],
+  ['path', 'Greek pathos — “feeling or suffering”'],
+  ['log', 'Greek logos — “word, reason, or study”'],
+  ['equ', 'Latin aequus — “equal or fair”'],
+  ['ben', 'Latin bene — “good or well”'],
+  ['mal', 'Latin malus — “bad or harmful”'],
+  ['magn', 'Latin magnus — “great or large”'],
+  ['ject', 'Latin jacere — “throw or cast”'],
+  ['junct', 'Latin jungere — “join or connect”'],
+  ['lect', 'Latin legere — “choose, gather, or read”'],
+  ['loc', 'Latin locus — “place”'],
+  ['man', 'Latin manus — “hand”'],
+  ['mem', 'Latin memor — “mindful / remember”'],
+  ['migr', 'Latin migrare — “move or wander”'],
+  ['nat', 'Latin natus — “born”'],
+  ['not', 'Latin notare — “mark or know”'],
+  ['pel', 'Latin pellere — “push or drive”'],
+  ['puls', 'Latin pulsus — “push or beat”'],
+  ['flect', 'Latin flectere — “bend”'],
+  ['flex', 'Latin flexus — “bend”'],
+  ['frag', 'Latin frangere — “break”'],
+  ['fract', 'Latin fractus — “broken”'],
+  ['phon', 'Greek phone — “sound or voice”'],
+  ['phot', 'Greek phos — “light”'],
+  ['plic', 'Latin plicare — “fold”'],
+  ['prim', 'Latin primus — “first”'],
+  ['reg', 'Latin regere — “rule or guide”'],
+  ['sci', 'Latin scire — “know”'],
+  ['sect', 'Latin secare — “cut”'],
+  ['sequ', 'Latin sequi — “follow”'],
+  ['secut', 'Latin secutus — “follow”'],
+  ['serv', 'Latin servare — “keep, protect, or serve”'],
+  ['sign', 'Latin signum — “mark or sign”'],
+  ['simil', 'Latin similis — “like or similar”'],
+  ['son', 'Latin sonus — “sound”'],
+  ['spir', 'Latin spirare — “breathe”'],
+  ['stat', 'Latin stare — “stand or set”'],
+  ['strict', 'Latin stringere — “bind tight”'],
+  ['tang', 'Latin tangere — “touch”'],
+  ['tact', 'Latin tactus — “touch”'],
+  ['temp', 'Latin tempus — “time”'],
+  ['term', 'Latin terminus — “boundary or end”'],
+  ['terr', 'Latin terra — “earth or land”'],
+  ['tort', 'Latin torquere — “twist”'],
+  ['val', 'Latin valere — “be strong or worth”'],
+  ['ver', 'Latin verus — “true”'],
+  ['voc', 'Latin vocare — “voice or call”'],
+  ['vok', 'Latin vocare — “call”'],
+  ['volv', 'Latin volvere — “roll or turn”'],
+  ['volut', 'Latin volutus — “rolled or turned”']
+];
+
+const DNA_OVERRIDES = {
+  resilient: {
+    prefix: { part: 're-', meaning: '“back / again”' },
+    core: { part: 'sil (salire)', meaning: 'Latin salire — “leap, jump, or spring” (so together: springing back!)' },
+    suffix: { part: '-ient', meaning: '“having the quality of / tending to”' }
+  },
+  authoritative: {
+    prefix: null,
+    core: { part: 'author', meaning: 'Someone who originates, creates, or is a trusted source' },
+    suffix: { part: '-itative', meaning: '“having the power or quality of” (via authority)' }
+  },
+  authoritarian: {
+    prefix: null,
+    core: { part: 'author', meaning: 'Creator, origin, or commanding ruler' },
+    suffix: { part: '-itarian', meaning: '“person or system favoring strict obedience”' }
+  },
+  authority: {
+    prefix: null,
+    core: { part: 'author', meaning: 'Originator or trusted source' },
+    suffix: { part: '-ity', meaning: '“state, condition, or power of being”' }
+  },
+  authorship: {
+    prefix: null,
+    core: { part: 'author', meaning: 'Writer or creator of a work' },
+    suffix: { part: '-ship', meaning: '“role, status, or craft of”' }
+  },
+  unforgettable: {
+    prefix: { part: 'un-', meaning: '“not” / impossible to' },
+    core: { part: 'forget', meaning: 'Fail to remember or lose from memory' },
+    suffix: { part: '-able', meaning: '“capable of being”' }
+  },
+  incomprehensible: {
+    prefix: { part: 'in-', meaning: '“not” / opposite' },
+    core: { part: 'comprehend', meaning: 'Grasp together / fully understand' },
+    suffix: { part: '-ible', meaning: '“capable of being”' }
+  },
+  misunderstand: {
+    prefix: { part: 'mis-', meaning: '“wrongly / badly”' },
+    core: { part: 'understand', meaning: 'Know and comprehend the meaning of something' },
+    suffix: null
+  },
+  gratitude: {
+    prefix: null,
+    core: { part: 'grat (gratus)', meaning: 'Latin gratus — “pleasing, thankful, or grateful”' },
+    suffix: { part: '-itude', meaning: '“state or feeling of being”' }
+  }
+};
+
+// 100+ common English irregular verbs (with US/UK differences)
+const IRREGULAR_ROWS = [
+  ['arise','arises','arising','arose','arisen'],['awake','awakes','awaking','awoke','awoken'],
+  ['be','is/are','being','was/were','been'],['bear','bears','bearing','bore','borne'],
+  ['beat','beats','beating','beat','beaten'],['become','becomes','becoming','became','become'],
+  ['begin','begins','beginning','began','begun'],['bend','bends','bending','bent','bent'],
+  ['bet','bets','betting','bet','bet'],['bite','bites','biting','bit','bitten'],
+  ['bleed','bleeds','bleeding','bled','bled'],['blow','blows','blowing','blew','blown'],
+  ['break','breaks','breaking','broke','broken'],['bring','brings','bringing','brought','brought'],
+  ['build','builds','building','built','built'],['buy','buys','buying','bought','bought'],
+  ['catch','catches','catching','caught','caught'],['choose','chooses','choosing','chose','chosen'],
+  ['come','comes','coming','came','come'],['cost','costs','costing','cost','cost'],
+  ['cut','cuts','cutting','cut','cut'],['deal','deals','dealing','dealt','dealt'],
+  ['dig','digs','digging','dug','dug'],['do','does','doing','did','done'],
+  ['draw','draws','drawing','drew','drawn'],['drink','drinks','drinking','drank','drunk'],
+  ['drive','drives','driving','drove','driven'],['eat','eats','eating','ate','eaten'],
+  ['fall','falls','falling','fell','fallen'],['feed','feeds','feeding','fed','fed'],
+  ['feel','feels','feeling','felt','felt'],['fight','fights','fighting','fought','fought'],
+  ['find','finds','finding','found','found'],['fly','flies','flying','flew','flown'],
+  ['forbid','forbids','forbidding','forbade','forbidden'],['forget','forgets','forgetting','forgot','forgotten'],
+  ['forgive','forgives','forgiving','forgave','forgiven'],['freeze','freezes','freezing','froze','frozen'],
+  ['give','gives','giving','gave','given'],['go','goes','going','went','gone'],
+  ['grow','grows','growing','grew','grown'],['hang','hangs','hanging','hung','hung'],
+  ['have','has','having','had','had'],['hear','hears','hearing','heard','heard'],
+  ['hide','hides','hiding','hid','hidden'],['hit','hits','hitting','hit','hit'],
+  ['hold','holds','holding','held','held'],['hurt','hurts','hurting','hurt','hurt'],
+  ['keep','keeps','keeping','kept','kept'],['know','knows','knowing','knew','known'],
+  ['lay','lays','laying','laid','laid'],['lead','leads','leading','led','led'],
+  ['leave','leaves','leaving','left','left'],['lend','lends','lending','lent','lent'],
+  ['let','lets','letting','let','let'],['lie','lies','lying','lay','lain'],
+  ['light','lights','lighting','lit','lit'],['lose','loses','losing','lost','lost'],
+  ['make','makes','making','made','made'],['mean','means','meaning','meant','meant'],
+  ['meet','meets','meeting','met','met'],['pay','pays','paying','paid','paid'],
+  ['put','puts','putting','put','put'],['read','reads','reading','read','read'],
+  ['ride','rides','riding','rode','ridden'],['ring','rings','ringing','rang','rung'],
+  ['rise','rises','rising','rose','risen'],['run','runs','running','ran','run'],
+  ['say','says','saying','said','said'],['see','sees','seeing','saw','seen'],
+  ['seek','seeks','seeking','sought','sought'],['sell','sells','selling','sold','sold'],
+  ['send','sends','sending','sent','sent'],['set','sets','setting','set','set'],
+  ['shake','shakes','shaking','shook','shaken'],['shine','shines','shining','shone','shone'],
+  ['shoot','shoots','shooting','shot','shot'],['show','shows','showing','showed','shown'],
+  ['shut','shuts','shutting','shut','shut'],['sing','sings','singing','sang','sung'],
+  ['sink','sinks','sinking','sank','sunk'],['sit','sits','sitting','sat','sat'],
+  ['sleep','sleeps','sleeping','slept','slept'],['slide','slides','sliding','slid','slid'],
+  ['speak','speaks','speaking','spoke','spoken'],['spend','spends','spending','spent','spent'],
+  ['spin','spins','spinning','spun','spun'],['spread','spreads','spreading','spread','spread'],
+  ['stand','stands','standing','stood','stood'],['steal','steals','stealing','stole','stolen'],
+  ['stick','sticks','sticking','stuck','stuck'],['strike','strikes','striking','struck','struck'],
+  ['swear','swears','swearing','swore','sworn'],['sweep','sweeps','sweeping','swept','swept'],
+  ['swim','swims','swimming','swam','swum'],['swing','swings','swinging','swung','swung'],
+  ['take','takes','taking','took','taken'],['teach','teaches','teaching','taught','taught'],
+  ['tear','tears','tearing','tore','torn'],['tell','tells','telling','told','told'],
+  ['think','thinks','thinking','thought','thought'],['throw','throws','throwing','threw','thrown'],
+  ['understand','understands','understanding','understood','understood'],['wake','wakes','waking','woke','woken'],
+  ['wear','wears','wearing','wore','worn'],['win','wins','winning','won','won'],
+  ['write','writes','writing','wrote','written']
+];
+
+export const IRREGULAR_VERBS = {
+  get: { type: 'Irregular Verb (US/UK difference)', note: 'Past Participle: "got" (UK) vs "gotten" (US)', forms: [
+    { label: '1st (Base)', value: 'get', speak: 'get', lang: 'en-US' },
+    { label: '3rd Person', value: 'gets', speak: 'gets', lang: 'en-US' },
+    { label: 'Present Part.', value: 'getting', speak: 'getting', lang: 'en-US' },
+    { label: '2nd (Past)', value: 'got', speak: 'got', lang: 'en-US' },
+    { label: '3rd (Past Part.)', value: 'got (UK) / gotten (US)', speak: 'gotten', lang: 'en-US', ukSpeak: 'got' }
+  ]},
+  learn: { type: 'Both Regular & Irregular (US/UK)', note: 'US prefers "learned"; UK uses both "learnt" & "learned"', forms: [
+    { label: '1st (Base)', value: 'learn', speak: 'learn', lang: 'en-US' },
+    { label: '3rd Person', value: 'learns', speak: 'learns', lang: 'en-US' },
+    { label: 'Present Part.', value: 'learning', speak: 'learning', lang: 'en-US' },
+    { label: '2nd (US/Reg)', value: 'learned', speak: 'learned', lang: 'en-US' },
+    { label: '2nd/3rd (UK Irreg)', value: 'learnt', speak: 'learnt', lang: 'en-GB' }
+  ]},
+  dream: { type: 'Both Regular & Irregular (US/UK)', note: 'US: dreamed · UK: dreamt / dreamed', forms: [
+    { label: '1st (Base)', value: 'dream', speak: 'dream', lang: 'en-US' },
+    { label: '3rd Person', value: 'dreams', speak: 'dreams', lang: 'en-US' },
+    { label: 'Present Part.', value: 'dreaming', speak: 'dreaming', lang: 'en-US' },
+    { label: '2nd (US/Reg)', value: 'dreamed', speak: 'dreamed', lang: 'en-US' },
+    { label: '2nd/3rd (UK Irreg)', value: 'dreamt', speak: 'dreamt', lang: 'en-GB' }
+  ]},
+  burn: { type: 'Both Regular & Irregular (US/UK)', note: 'US: burned · UK: burnt / burned', forms: [
+    { label: '1st (Base)', value: 'burn', speak: 'burn', lang: 'en-US' },
+    { label: '3rd Person', value: 'burns', speak: 'burns', lang: 'en-US' },
+    { label: 'Present Part.', value: 'burning', speak: 'burning', lang: 'en-US' },
+    { label: '2nd (US/Reg)', value: 'burned', speak: 'burned', lang: 'en-US' },
+    { label: '2nd/3rd (UK Irreg)', value: 'burnt', speak: 'burnt', lang: 'en-GB' }
+  ]},
+  spell: { type: 'Both Regular & Irregular (US/UK)', note: 'US: spelled · UK: spelt / spelled', forms: [
+    { label: '1st (Base)', value: 'spell', speak: 'spell', lang: 'en-US' },
+    { label: '3rd Person', value: 'spells', speak: 'spells', lang: 'en-US' },
+    { label: 'Present Part.', value: 'spelling', speak: 'spelling', lang: 'en-US' },
+    { label: '2nd (US/Reg)', value: 'spelled', speak: 'spelled', lang: 'en-US' },
+    { label: '2nd/3rd (UK Irreg)', value: 'spelt', speak: 'spelt', lang: 'en-GB' }
+  ]}
+};
+
+for (const [b, s, ing, p2, p3] of IRREGULAR_ROWS) {
+  if (!IRREGULAR_VERBS[b]) {
+    IRREGULAR_VERBS[b] = {
+      type: 'Irregular Verb',
+      note: `${b} → ${p2} → ${p3}`,
+      forms: [
+        { label: '1st (Base)', value: b, speak: b, lang: 'en-US' },
+        { label: '3rd Person', value: s, speak: s, lang: 'en-US' },
+        { label: 'Present Part.', value: ing, speak: ing, lang: 'en-US' },
+        { label: '2nd (Past)', value: p2, speak: p2, lang: 'en-US' },
+        { label: '3rd (Past Part.)', value: p3, speak: p3, lang: 'en-US' }
+      ]
+    };
+  }
+}
+
+function lookupCoreMeaning(stem, lexiconMap) {
+  if (lexiconMap && lexiconMap[stem]?.m?.[0]?.[1]) {
+    return lexiconMap[stem].m[0][1];
+  }
+  for (const [r, desc] of BOUND_ROOTS) {
+    if (stem === r || stem.includes(r)) {
+      return desc;
+    }
+  }
+  return null;
+}
+
+// Guarantees EVERY broken piece (Prefix, Core, Suffix) has an accurate, clear definition!
+export function analyzeWordDNA(word, lexiconMap = null) {
+  const w = word.toLowerCase();
+  if (DNA_OVERRIDES[w]) return DNA_OVERRIDES[w];
+
+  let prefix = null;
+  let suffix = null;
+  let core = w;
+
+  if (w.length >= 5) {
+    for (const [p, meaning] of PREFIXES) {
+      if (w.startsWith(p) && w.length - p.length >= 3) {
+        prefix = { part: p + '-', meaning };
+        core = w.slice(p.length);
+        break;
+      }
+    }
+  }
+
+  if (core.length >= 5) {
+    for (const [s, meaning] of SUFFIXES) {
+      if (core.endsWith(s) && core.length - s.length >= 3) {
+        suffix = { part: '-' + s, meaning };
+        core = core.slice(0, core.length - s.length);
+        break;
+      }
+    }
+  }
+
+  // Check if remaining core has a real English or Latin/Greek root meaning
+  let coreMeaning = (prefix || suffix) ? lookupCoreMeaning(core, lexiconMap) : null;
+
+  // Handle silent-e drop (e.g. create + ive -> creat + ive -> try core + 'e')
+  if (!coreMeaning && (prefix || suffix)) {
+    const withE = core + 'e';
+    const eMeaning = lookupCoreMeaning(withE, lexiconMap);
+    if (eMeaning) {
+      core = withE;
+      coreMeaning = eMeaning;
+    }
+  }
+
+  // If splitting produced an unknown fragment (e.g. random slice), do NOT show fake unknown pieces—show whole verified word!
+  if ((prefix || suffix) && !coreMeaning) {
+    const fullRoot = lookupCoreMeaning(w, lexiconMap);
+    return {
+      prefix: null,
+      core: { part: w, meaning: fullRoot || 'Whole root word (see ranked meanings below)' },
+      suffix: null
+    };
+  }
+
+  return {
+    prefix,
+    core: {
+      part: core,
+      meaning: coreMeaning || lookupCoreMeaning(w, lexiconMap) || 'Core lexical root (see meanings below)'
+    },
+    suffix
+  };
+}
+
+export function findWordFamily(word, vocabKeys) {
+  const w = word.toLowerCase();
+  const dna = analyzeWordDNA(w);
+  let root = dna.core.part.split(' ')[0];
+  if (root.length < 4 && w.length >= 4) root = w.slice(0, 4);
+  if (root.length < 4) return { root: w, members: [] };
+
+  const family = [];
+  const prefixVariants = ['un', 'in', 'im', 're', 'dis', 'mis', 'non', 'over', 'under'];
+  for (let i = 0; i < vocabKeys.length; i++) {
+    const k = vocabKeys[i];
+    if (k === w || k.length < root.length) continue;
+    const isDirectStem = k.startsWith(root);
+    const isPrefixedStem = prefixVariants.some((p) => k.startsWith(p + root));
+    if (isDirectStem || isPrefixedStem) {
+      family.push(k);
+      if (family.length >= 12) break;
+    }
+  }
+  family.sort((a, b) => a.length - b.length || a.localeCompare(b));
+  return { root, members: family };
+}
+
+export function getVerbForms(word, posList = []) {
+  const w = word.toLowerCase();
+  if (IRREGULAR_VERBS[w]) return IRREGULAR_VERBS[w];
+  if (posList[0] !== 'verb') return null;
+
+  const s = w.endsWith('s') || w.endsWith('x') || w.endsWith('ch') || w.endsWith('sh') ? w + 'es'
+    : (w.endsWith('y') && !/[aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's');
+  const cvc = /^[a-z]*[^aeiou][aeiou][bcdfghjklmnpqrstvz]$/.test(w) && w.length <= 5;
+  const stem = cvc ? w + w.slice(-1) : w;
+  const ing = w.endsWith('e') && !w.endsWith('ee') ? w.slice(0, -1) + 'ing' : stem + 'ing';
+  const ed = w.endsWith('e') ? w + 'd' : (w.endsWith('y') && !/[aeiou]y$/.test(w) ? w.slice(0, -1) + 'ied' : stem + 'ed');
+
+  return {
+    type: 'Regular Verb',
+    note: 'Standard regular conjugation (-s, -ing, -ed)',
+    forms: [
+      { label: '1st (Base)', value: w, speak: w, lang: 'en-US' },
+      { label: '3rd Person', value: s, speak: s, lang: 'en-US' },
+      { label: 'Present Part.', value: ing, speak: ing, lang: 'en-US' },
+      { label: '2nd (Past)', value: ed, speak: ed, lang: 'en-US' },
+      { label: '3rd (Past Part.)', value: ed, speak: ed, lang: 'en-US' }
+    ]
+  };
+}
+
+export function getAnimatedCoreVisualSVG(word, entry, cachedImageUrl = null) {
+  const w = word.toLowerCase();
+  const cat = entry?.c || 'general';
+  const pos = (entry?.p?.[0] || 'word').toLowerCase();
+  const shortDef = (entry?.m?.[0]?.[1] || '').split(';')[0].slice(0, 42);
+
+  if (cachedImageUrl) {
+    return `<div style="display:flex;align-items:center;gap:14px;justify-content:center;flex-wrap:wrap;">
+      <img src="${cachedImageUrl}" alt="${word}" style="width:128px;height:128px;object-fit:cover;border-radius:16px;border:2px solid rgba(99,102,241,0.5);box-shadow:0 8px 24px rgba(0,0,0,0.28);" />
+      <div style="text-align:left;max-width:210px;">
+        <div style="font-size:18px;font-weight:800;">${word}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px;">${shortDef}${shortDef.length >= 42 ? '…' : ''}</div>
+      </div>
+    </div>`;
+  }
+
+  if (w === 'apple') {
+    return `<svg viewBox="0 0 380 140" style="width:100%;height:135px;">
+      <defs>
+        <radialGradient id="appleGrad" cx="38%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="#fca5a5"/>
+          <stop offset="35%" stop-color="#ef4444"/>
+          <stop offset="100%" stop-color="#991b1b"/>
+        </radialGradient>
+      </defs>
+      <g><animateTransform attributeName="transform" type="rotate" values="-3 190 70; 3 190 70; -3 190 70" dur="2.6s" repeatCount="indefinite"/>
+        <path d="M190 40 C172 26, 144 40, 148 72 C152 102, 174 114, 190 108 C206 114, 228 102, 232 72 C236 40, 208 26, 190 40 Z" fill="url(#appleGrad)" stroke="#7f1d1d" stroke-width="2"/>
+        <ellipse cx="170" cy="60" rx="7" ry="15" transform="rotate(-20 170 60)" fill="#ffffff" fill-opacity="0.35"/>
+        <path d="M190 40 Q192 22 202 18" fill="none" stroke="#78350f" stroke-width="4" stroke-linecap="round"/>
+        <path d="M193 30 Q214 16 222 30 Q206 40 193 30 Z" fill="#22c55e" stroke="#15803d" stroke-width="1.5"/>
+      </g>
+      <text x="190" y="130" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">apple · Crisp Red / Green Fruit</text>
+    </svg>`;
+  }
+
+  if (w === 'dog') {
+    return `<svg viewBox="0 0 380 140" style="width:100%;height:135px;">
+      <g><animateTransform attributeName="transform" type="translate" values="0,0; 0,-3; 0,0" dur="2s" repeatCount="indefinite"/>
+        <ellipse cx="148" cy="58" rx="14" ry="26" transform="rotate(18 148 58)" fill="#b45309" stroke="#78350f" stroke-width="2"/>
+        <ellipse cx="232" cy="58" rx="14" ry="26" transform="rotate(-18 232 58)" fill="#b45309" stroke="#78350f" stroke-width="2"/>
+        <circle cx="190" cy="62" r="34" fill="#f59e0b" stroke="#92400e" stroke-width="2.5"/>
+        <circle cx="177" cy="56" r="4.5" fill="#1e293b"/><circle cx="203" cy="56" r="4.5" fill="#1e293b"/>
+        <circle cx="178.5" cy="54.5" r="1.5" fill="#fff"/><circle cx="204.5" cy="54.5" r="1.5" fill="#fff"/>
+        <ellipse cx="190" cy="72" rx="15" ry="11" fill="#fde68a"/>
+        <ellipse cx="190" cy="68" rx="6" ry="4" fill="#1e293b"/>
+        <path d="M185 78 Q190 92 195 78 Z" fill="#fb7185"/>
+      </g>
+      <text x="190" y="126" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">dog · Domesticated Canine Animal</text>
+    </svg>`;
+  }
+
+  if (w === 'cat') {
+    return `<svg viewBox="0 0 380 140" style="width:100%;height:135px;">
+      <polygon points="154,48 164,22 178,42" fill="#94a3b8" stroke="#475569" stroke-width="2"/>
+      <polygon points="226,48 216,22 202,42" fill="#94a3b8" stroke="#475569" stroke-width="2"/>
+      <circle cx="190" cy="64" r="30" fill="#cbd5e1" stroke="#475569" stroke-width="2.5"/>
+      <circle cx="178" cy="58" r="4" fill="#0f172a"/><circle cx="202" cy="58" r="4" fill="#0f172a"/>
+      <polygon points="186,67 194,67 190,72" fill="#fb7185"/>
+      <path d="M148 66 L170 68 M148 73 L170 72 M210 68 L232 66 M210 72 L232 73" stroke="#475569" stroke-width="1.8" stroke-linecap="round"/>
+      <text x="190" y="126" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">cat · Feline Animal</text>
+    </svg>`;
+  }
+
+  if (w === 'resilient') {
+    return `<svg viewBox="0 0 380 140" style="width:100%;height:135px;">
+      <rect x="34" y="14" width="312" height="108" rx="18" fill="#10b981" fill-opacity="0.12" stroke="#10b981" stroke-opacity="0.45"/>
+      <path d="M90 86 Q140 86 190 50 Q240 16 290 50" fill="none" stroke="#10b981" stroke-width="3" stroke-dasharray="5 4"/>
+      <circle cx="190" cy="54" r="16" fill="#10b981" fill-opacity="0.3" stroke="#10b981" stroke-width="2.5">
+        <animateTransform attributeName="transform" type="translate" values="0,20; 0,-8; 0,20" dur="1.7s" repeatCount="indefinite"/>
+      </circle>
+      <text x="190" y="108" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">resilient · Bouncing / Springing Back Strong</text>
+    </svg>`;
+  }
+
+  if (w === 'get') {
+    return `<svg viewBox="0 0 380 140" style="width:100%;height:135px;">
+      <rect x="18" y="18" width="102" height="92" rx="16" fill="#6366f1" fill-opacity="0.14" stroke="#6366f1" stroke-opacity="0.5"/>
+      <g><animateTransform attributeName="transform" type="translate" values="0,0; 0,6; 0,0" dur="1.8s" repeatCount="indefinite"/>
+        <path d="M69 28 L69 56 M60 47 L69 58 L78 47" fill="none" stroke="#10b981" stroke-width="3.2" stroke-linecap="round"/>
+      </g>
+      <rect x="48" y="64" width="42" height="26" rx="7" fill="#10b981" fill-opacity="0.3" stroke="#10b981" stroke-width="2"/>
+      <text x="69" y="128" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">#1 Obtain</text>
+      <rect x="139" y="18" width="102" height="92" rx="16" fill="#f59e0b" fill-opacity="0.12" stroke="#f59e0b" stroke-opacity="0.5"/>
+      <circle cx="168" cy="64" r="12" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-width="2" stroke-dasharray="3 3"/>
+      <path d="M184 64 L196 64 M192 59 L197 64 L192 69" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="212" cy="64" r="13" fill="#f59e0b" fill-opacity="0.35" stroke="#f59e0b" stroke-width="2">
+        <animate attributeName="r" values="11;14;11" dur="2s" repeatCount="indefinite"/>
+      </circle>
+      <text x="190" y="128" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">#2 Become</text>
+      <rect x="260" y="18" width="102" height="92" rx="16" fill="#38bdf8" fill-opacity="0.12" stroke="#38bdf8" stroke-opacity="0.5"/>
+      <path d="M276 76 L305 76 L320 52 L342 52" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="342" cy="52" r="6" fill="#38bdf8"><animate attributeName="opacity" values="0.4;1;0.4" dur="1.5s" repeatCount="indefinite"/></circle>
+      <text x="311" y="128" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">#3 Arrive / Grasp</text>
+    </svg>`;
+  }
+
+  if (w.startsWith('author')) {
+    return `<svg viewBox="0 0 380 140" style="width:100%;height:135px;">
+      <rect x="95" y="24" width="190" height="84" rx="16" fill="#6366f1" fill-opacity="0.14" stroke="#6366f1" stroke-opacity="0.5"/>
+      <path d="M140 50 L190 60 L240 50 L240 90 L190 100 L140 90 Z" fill="#6366f1" fill-opacity="0.22" stroke="#6366f1" stroke-width="2"/>
+      <line x1="190" y1="60" x2="190" y2="100" stroke="#6366f1" stroke-width="2"/>
+      <g><animateTransform attributeName="transform" type="rotate" values="-6 215 48; 6 215 48; -6 215 48" dur="2.2s" repeatCount="indefinite"/>
+        <path d="M210 56 L236 28 L242 34 L216 62 Z" fill="#f59e0b" stroke="#f59e0b" stroke-width="1.5"/>
+      </g>
+      <text x="190" y="128" text-anchor="middle" fill="currentColor" font-size="12" font-weight="700">${w} · Creator / Origin</text>
+    </svg>`;
+  }
+
+  const categoryBadges = {
+    animal: { emoji: '🐾', color: '#f59e0b', label: 'Animal / Living Creature' },
+    food: { emoji: '🍎', color: '#ef4444', label: 'Food / Fruit / Nourishment' },
+    plant: { emoji: '🌿', color: '#10b981', label: 'Plant / Botanical' },
+    person: { emoji: '👤', color: '#38bdf8', label: 'Person / Role' },
+    feeling: { emoji: '💛', color: '#ec4899', label: 'Emotion / Feeling' },
+    cognition: { emoji: '🧠', color: '#818cf8', label: 'Thought / Mind / Idea' },
+    communication: { emoji: '💬', color: '#06b6d4', label: 'Speech / Writing' },
+    motion: { emoji: '⚡', color: '#10b981', label: 'Action / Movement' },
+    artifact: { emoji: '🛠️', color: '#6366f1', label: 'Object / Tool / Structure' },
+    phenomenon: { emoji: '🌦️', color: '#38bdf8', label: 'Nature / Phenomenon' },
+    general: { emoji: pos === 'verb' ? '⚡' : pos === 'adj' ? '✨' : '📦', color: '#6366f1', label: pos.toUpperCase() }
+  };
+  const badge = categoryBadges[cat] || categoryBadges.general;
+
+  return `<svg viewBox="0 0 380 140" style="width:100%;height:135px;">
+    <rect x="34" y="14" width="312" height="108" rx="18" fill="${badge.color}" fill-opacity="0.12" stroke="${badge.color}" stroke-opacity="0.45"/>
+    <circle cx="190" cy="52" r="24" fill="${badge.color}" fill-opacity="0.22">
+      <animate attributeName="r" values="22;26;22" dur="2.4s" repeatCount="indefinite"/>
+    </circle>
+    <text x="190" y="61" text-anchor="middle" font-size="26">${badge.emoji}</text>
+    <text x="190" y="94" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">${word} · ${badge.label}</text>
+    <text x="190" y="112" text-anchor="middle" fill="currentColor" opacity="0.72" font-size="11">${shortDef}${shortDef.length >= 42 ? '…' : ''}</text>
+  </svg>`;
+}
+
+export function getIdiomVisualSVG(phrase) {
+  const p = (phrase || '').toLowerCase();
+  if (p.includes('break the ice')) {
+    return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
+      <rect x="10" y="10" width="300" height="90" rx="14" fill="#38bdf8" fill-opacity="0.12" stroke="#38bdf8" stroke-opacity="0.4"/>
+      <polygon points="85,30 155,25 148,74 78,70" fill="#bae6fd" fill-opacity="0.35" stroke="#38bdf8" stroke-width="2">
+        <animateTransform attributeName="transform" type="translate" values="0,0; -4,0; 0,0" dur="2.4s" repeatCount="indefinite"/>
+      </polygon>
+      <polygon points="165,26 235,32 230,72 158,74" fill="#bae6fd" fill-opacity="0.35" stroke="#38bdf8" stroke-width="2">
+        <animateTransform attributeName="transform" type="translate" values="0,0; 4,0; 0,0" dur="2.4s" repeatCount="indefinite"/>
+      </polygon>
+      <path d="M156 26 L160 44 L152 56 L158 74" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round"/>
+      <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Crack Awkward Silence → Friendly Chat</text>
+    </svg>`;
+  }
+  if (p.includes('piece of cake')) {
+    return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
+      <rect x="10" y="10" width="300" height="90" rx="14" fill="#f59e0b" fill-opacity="0.12" stroke="#f59e0b" stroke-opacity="0.4"/>
+      <g><animateTransform attributeName="transform" type="translate" values="0,0; 0,-3; 0,0" dur="2.2s" repeatCount="indefinite"/>
+        <polygon points="110,68 205,40 205,72 110,72" fill="#fde68a" stroke="#d97706" stroke-width="2"/>
+        <rect x="110" y="60" width="95" height="12" rx="3" fill="#fb7185" fill-opacity="0.7"/>
+        <circle cx="195" cy="36" r="6" fill="#ef4444"/>
+      </g>
+      <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Super Easy &amp; Effortless!</text>
+    </svg>`;
+  }
+  if (p.includes('get over')) {
+    return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
+      <rect x="10" y="10" width="300" height="90" rx="14" fill="#10b981" fill-opacity="0.12" stroke="#10b981" stroke-opacity="0.4"/>
+      <rect x="136" y="48" width="48" height="28" rx="6" fill="#f59e0b" fill-opacity="0.3" stroke="#f59e0b" stroke-width="2"/>
+      <path d="M72 74 Q160 12 248 74" fill="none" stroke="#10b981" stroke-width="2.5" stroke-dasharray="5 4"/>
+      <circle cx="248" cy="74" r="6" fill="#10b981"><animate attributeName="r" values="5;8;5" dur="1.6s" repeatCount="indefinite"/></circle>
+      <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Move Past Hurdle / Recover</text>
+    </svg>`;
+  }
+  if (p.includes('get along')) {
+    return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
+      <rect x="10" y="10" width="300" height="90" rx="14" fill="#6366f1" fill-opacity="0.12" stroke="#6366f1" stroke-opacity="0.4"/>
+      <circle cx="122" cy="48" r="14" fill="#38bdf8" fill-opacity="0.35" stroke="#38bdf8" stroke-width="2"/>
+      <circle cx="198" cy="48" r="14" fill="#10b981" fill-opacity="0.35" stroke="#10b981" stroke-width="2"/>
+      <path d="M140 48 L180 48" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/>
+      <text x="160" y="52" text-anchor="middle" font-size="14">🤝</text>
+      <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Friendly Harmony Together</text>
+    </svg>`;
+  }
+  if (p.includes('give up')) {
+    return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
+      <rect x="10" y="10" width="300" height="90" rx="14" fill="#f43f5e" fill-opacity="0.12" stroke="#f43f5e" stroke-opacity="0.4"/>
+      <path d="M80 72 L145 72 L175 44 L240 44" fill="none" stroke="#10b981" stroke-width="2.5" stroke-dasharray="4 4"/>
+      <circle cx="155" cy="60" r="11" fill="#f43f5e" fill-opacity="0.3" stroke="#f43f5e" stroke-width="2"/>
+      <path d="M210 34 L218 44 L232 28" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round"/>
+      <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Stop Trying / Quit a Habit</text>
+    </svg>`;
+  }
+  if (p.includes('get up')) {
+    return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
+      <rect x="10" y="10" width="300" height="90" rx="14" fill="#f59e0b" fill-opacity="0.12" stroke="#f59e0b" stroke-opacity="0.4"/>
+      <circle cx="115" cy="48" r="16" fill="#f59e0b" fill-opacity="0.35" stroke="#f59e0b" stroke-width="2"/>
+      <g><animateTransform attributeName="transform" type="translate" values="0,4; 0,-4; 0,4" dur="2s" repeatCount="indefinite"/>
+        <path d="M195 66 L195 34 M185 44 L195 32 L205 44" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round"/>
+      </g>
+      <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Wake Up &amp; Rise Early</text>
+    </svg>`;
+  }
+  if (p.includes('figure out')) {
+    return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
+      <rect x="10" y="10" width="300" height="90" rx="14" fill="#818cf8" fill-opacity="0.12" stroke="#818cf8" stroke-opacity="0.4"/>
+      <circle cx="160" cy="45" r="16" fill="#fde047" fill-opacity="0.3" stroke="#eab308" stroke-width="2">
+        <animate attributeName="r" values="14;18;14" dur="1.8s" repeatCount="indefinite"/>
+      </circle>
+      <text x="160" y="51" text-anchor="middle" font-size="16">💡</text>
+      <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Solve Puzzle / Understand Clearly</text>
+    </svg>`;
+  }
+  if (p.includes('look forward')) {
+    return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
+      <rect x="10" y="10" width="300" height="90" rx="14" fill="#10b981" fill-opacity="0.12" stroke="#10b981" stroke-opacity="0.4"/>
+      <rect x="200" y="28" width="44" height="36" rx="6" fill="#6366f1" fill-opacity="0.25" stroke="#6366f1" stroke-width="2"/>
+      <path d="M88 46 L186 46 M176 38 L188 46 L176 54" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round"/>
+      <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Excited for Upcoming Event</text>
+    </svg>`;
+  }
+  return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
+    <rect x="10" y="10" width="300" height="90" rx="14" fill="#6366f1" fill-opacity="0.12" stroke="#6366f1" stroke-opacity="0.4"/>
+    <text x="160" y="50" text-anchor="middle" font-size="22">💬✨</text>
+    <text x="160" y="76" text-anchor="middle" fill="currentColor" font-size="13" font-weight="800">${phrase}</text>
+  </svg>`;
+}
+
+const COLLOCATION_BANK = {
+  get: ['get ready', 'get married', 'get lost', 'get better', 'get along with'],
+  make: ['make a decision', 'make a mistake', 'make progress', 'make sense'],
+  do: ['do homework', 'do your best', 'do business', 'do a favor'],
+  depend: ['depend on (someone/something)', 'depend upon'],
+  afraid: ['afraid of (something)', 'afraid to (do)'],
+  good: ['good at (a skill)', 'good for (health)', 'good with (people)'],
+  interested: ['interested in (a topic)'],
+  author: ['author of (a book)', 'best-selling author', 'lead author'],
+  authoritative: ['authoritative source', 'authoritative voice', 'authoritative guide'],
+  resilient: ['resilient person', 'resilient economy', 'resilient spirit'],
+  dog: ['walk the dog', 'train a dog', 'loyal dog', 'guard dog'],
+  apple: ['take a bite of an apple', 'fresh apple', 'apple orchard'],
+  learn: ['learn from (mistakes)', 'learn about', 'learn by heart', 'quick to learn']
+};
+
+export function getCollocations(word, entry) {
+  const w = word.toLowerCase();
+  if (COLLOCATION_BANK[w]) return COLLOCATION_BANK[w];
+  const pos = entry?.p?.[0];
+  if (pos === 'verb') return [`${w} carefully`, `${w} quickly`, `try to ${w}`, `hard to ${w}`];
+  if (pos === 'adj') return [`very ${w}`, `feel ${w}`, `seem ${w}`];
+  if (pos === 'noun') return [`a new ${w}`, `about the ${w}`, `${w} of`];
+  return [];
+}
+
+export function getDifficultyTier(rankIndex) {
+  if (rankIndex < 0) return { label: 'Custom', color: '#818cf8' };
+  if (rankIndex < 2500) return { label: 'Core · A1–A2', color: '#10b981' };
+  if (rankIndex < 12000) return { label: 'Intermediate · B1–B2', color: '#38bdf8' };
+  return { label: 'Advanced · C1–C2', color: '#f59e0b' };
+}

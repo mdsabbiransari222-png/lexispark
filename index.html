@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEXISPARK — 50k Offline Visual Lexicon</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#6366f1" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP BAR -->
+    <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:14px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div style="width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#a855f7,#ec4899);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;box-shadow:0 4px 14px rgba(99,102,241,0.35);">
+          LS
+        </div>
+        <div>
+          <div style="font-weight:800;font-size:17px;letter-spacing:-0.02em;display:flex;align-items:center;gap:6px;">
+            LEXISPARK
+            <span id="packStatusPill" style="font-size:10px;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.16);color:var(--success);font-weight:700;">Loading 52k...</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);">Visual Lexicon · WordNet 3.1 + Wiktionary</div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button id="installBtn" class="pill hidden" style="border-color:var(--success);color:var(--success);">📲 Install</button>
+        <div id="netBadge" class="pill" style="cursor:default;">
+          <span id="netDot" style="width:8px;height:8px;border-radius:50%;background:var(--success);"></span>
+          <span id="netText">Online</span>
+        </div>
+        <button id="sfxBtn" class="pill" title="Toggle Web Audio Sound Effects">🔊 SFX On</button>
+        <button id="themeBtn" class="pill" title="Toggle Light / Dark Mode">🌙 Dark</button>
+      </div>
+    </header>
+
+    <!-- 14-24h SMART REVIEW BANNER -->
+    <div id="reviewBanner" class="card hidden animate-in" style="padding:12px 16px;margin-bottom:14px;border-color:var(--warning);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="font-size:20px;">⏰</span>
+        <div>
+          <div style="font-weight:700;font-size:14px;">Let's review your previous words!</div>
+          <div style="font-size:12px;color:var(--muted);">It's been 15+ hours since your last session. Quick recall boosts memory.</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button id="bannerPlayBtn" class="btn btn-primary">Play Arena</button>
+        <button id="bannerDismissBtn" class="btn">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- PRIMARY TABS -->
+    <nav class="no-scrollbar" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:16px;">
+      <button class="btn btn-primary tab-btn" data-tab="pulse">🔍 Pulse</button>
+      <button class="btn tab-btn" data-tab="idioms">💬 Idioms</button>
+      <button class="btn tab-btn" data-tab="reader">📖 Reader</button>
+      <button class="btn tab-btn" data-tab="arena">🎮 Arena</button>
+      <button class="btn tab-btn" data-tab="vault">📊 Vault <span id="vaultCountBadge" style="opacity:0.8;font-size:11px;">(0)</span></button>
+    </nav>
+
+    <!-- TAB 1: PULSE (VISUAL LOOKUP) -->
+    <section id="tab-pulse" style="display:flex;flex-direction:column;gap:14px;">
+      <!-- DAILY WORD OF THE DAY & STREAK -->
+      <div id="wotdCard" class="card" style="padding:10px 14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border-color:rgba(245,158,11,0.35);background:linear-gradient(90deg,rgba(245,158,11,0.08),rgba(99,102,241,0.08));">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span style="font-size:16px;">🌟</span>
+          <span style="font-size:12px;font-weight:800;color:var(--warning);text-transform:uppercase;">Word of the Day:</span>
+          <button id="wotdBtn" class="pill" style="border-color:var(--warning);font-weight:800;">gratitude</button>
+          <span id="wotdMeaning" style="font-size:12px;color:var(--muted);"></span>
+        </div>
+        <span id="streakPill" class="pill" style="font-size:11px;border-color:var(--success);color:var(--success);">🔥 1-Day Streak</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;gap:8px;">
+          <div style="position:relative;flex:1;">
+            <input id="searchInput" type="text" value="get"
+              placeholder="Search 52,000+ words, speak 🎤, or paste a sentence..."
+              style="width:100%;padding:11px 44px 11px 36px;border-radius:14px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:14px;outline:none;" />
+            <span style="position:absolute;left:12px;top:11px;font-size:14px;color:var(--muted);">🔍</span>
+            <button id="micBtn" title="Voice Typing" style="position:absolute;right:8px;top:6px;padding:5px 9px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);cursor:pointer;">🎤</button>
+          </div>
+          <button id="searchGoBtn" class="btn btn-primary" style="padding:0 18px;">Go</button>
+        </div>
+
+        <!-- Typo / Voice Suggestions -->
+        <div id="suggestBar" class="card hidden animate-in" style="padding:8px 12px;border-color:var(--warning);display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;">
+          <span id="suggestLabel" style="color:var(--warning);font-weight:700;">Did you mean:</span>
+          <div id="suggestChips" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+        </div>
+
+        <!-- Quick Chips & Recent -->
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12px;">
+          <div class="no-scrollbar" style="display:flex;align-items:center;gap:6px;overflow-x:auto;">
+            <span style="color:var(--muted);">Quick:</span>
+            <button class="pill quick-chip" data-word="get">get</button>
+            <button class="pill quick-chip" data-word="resilient">resilient (DNA)</button>
+            <button class="pill quick-chip" data-word="dog">dog</button>
+            <button class="pill quick-chip" data-word="apple">apple</button>
+            <button class="pill quick-chip" data-word="author">author</button>
+            <button class="pill quick-chip" data-word="authoritative">authoritative</button>
+            <button class="pill quick-chip" data-word="learn">learn (US/UK)</button>
+            <button class="pill quick-chip" data-word="incomprehensible">incomprehensible</button>
+            <button class="pill quick-chip" data-word="unforgettable">unforgettable</button>
+            <button class="pill quick-chip" data-word="camel">camel</button>
+            <button class="pill quick-chip" data-word="gratitude">gratitude</button>
+          </div>
+          <div id="recentStrip" style="display:flex;align-items:center;gap:6px;color:var(--muted);"></div>
+        </div>
+
+        <div id="sentenceNotice" class="card hidden animate-in" style="padding:8px 12px;border-color:var(--primary);font-size:12px;display:flex;justify-content:space-between;align-items:center;">
+          <span id="sentenceNoticeText"></span>
+          <button onclick="this.parentElement.classList.add('hidden')" class="pill" style="font-size:11px;">Hide</button>
+        </div>
+      </div>
+
+      <!-- HERO VISUAL + HEADER + VERB FORMS + QUICK SNAP -->
+      <div id="lookupCard" class="card animate-in" style="overflow:hidden;">
+        <div style="position:relative;min-height:175px;display:flex;align-items:center;justify-content:center;border-bottom:1px solid var(--border);background:linear-gradient(135deg,rgba(99,102,241,0.16),rgba(168,85,247,0.1),rgba(16,185,129,0.14));padding:16px;">
+          <div id="heroVisualBox" class="card-3d" style="width:100%;max-width:420px;display:flex;align-items:center;justify-content:center;"></div>
+          <div id="searchCountPill" class="pill" style="position:absolute;top:12px;left:12px;font-size:11px;">Searched 1×</div>
+          <div id="entrySourcePill" class="pill" style="position:absolute;top:12px;right:12px;font-size:11px;">
+            <span style="color:var(--success);">●</span> <span id="entrySourceText">50k Offline Pack</span>
+          </div>
+        </div>
+
+        <div style="padding:18px;display:flex;flex-direction:column;gap:14px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;">
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;">
+                <h1 id="wordTitle" style="margin:0;font-size:28px;font-weight:800;letter-spacing:-0.02em;">get</h1>
+                <span id="wordPosTag" style="font-size:12px;font-weight:700;padding:2px 8px;border-radius:6px;background:rgba(99,102,241,0.16);color:#818cf8;">verb · noun</span>
+                <span id="wordTierTag" style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid rgba(16,185,129,0.4);color:var(--success);">Core · A1–A2</span>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;">
+                <button id="speakUsBtn" class="btn" style="padding:6px 10px;font-size:12px;">🇺🇸 US <span id="usIpa" style="font-family:monospace;color:var(--muted);">/ɡɛt/</span> 🔊</button>
+                <button id="speakUkBtn" class="btn" style="padding:6px 10px;font-size:12px;">🇬🇧 UK <span id="ukIpa" style="font-family:monospace;color:var(--muted);">/ɡɛt/</span> 🔊</button>
+                <span id="audioStatus" class="hidden" style="color:var(--primary);font-weight:600;"></span>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="verbToggleBtn" class="btn hidden" style="border-color:rgba(245,158,11,0.5);background:rgba(245,158,11,0.12);">
+                <span id="verbTypeLabel">Irregular Verb</span> <span id="verbChevron">▾</span>
+              </button>
+              <button id="practiceWordBtn" class="btn btn-primary">🎮 Play</button>
+              <button class="btn ai-ask-context" data-prompt="Explain '{word}' simply with 3 daily speaking examples" style="border-color:rgba(168,85,247,0.5);background:rgba(168,85,247,0.12);">✨ Ask AI</button>
+            </div>
+          </div>
+
+          <!-- VERB FORMS DRAWER (WITH SOUND ON EVERY FORM) -->
+          <div id="verbFormsDrawer" class="subcard hidden animate-in" style="padding:12px;display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;">
+              <span style="font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">Verb Forms (Tap 🔊)</span>
+              <span id="verbRuleNote" style="color:var(--warning);font-weight:600;"></span>
+            </div>
+            <div id="verbFormsGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;"></div>
+          </div>
+
+          <!-- ⚡ QUICK SNAP -->
+          <div class="subcard" style="padding:14px;border-color:rgba(99,102,241,0.35);background:rgba(99,102,241,0.06);">
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+              <span style="font-size:12px;font-weight:800;letter-spacing:0.05em;color:var(--primary);text-transform:uppercase;">⚡ Quick Snap</span>
+              <span style="font-size:11px;color:var(--muted);">✓ Verified: <strong id="sourceLabel">Princeton WordNet 3.1</strong></span>
+            </div>
+            <div id="quickSnapGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 🧬 WORD DNA (HIDES EMPTY PREFIX/SUFFIX) -->
+      <div id="wordDnaCard" class="card animate-in" style="padding:16px;display:flex;flex-direction:column;gap:10px;"></div>
+
+      <!-- 🕸️ MIND WEB -->
+      <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+          <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">🕸️ Mind Web</span>
+          <div style="display:flex;gap:12px;font-size:11px;color:var(--muted);">
+            <span>🟢 Closest</span><span>🔴 Opposite</span><span>🟡 Phrasal</span>
+          </div>
+        </div>
+        <div id="mindWebBox" style="width:100%;overflow-x:auto;"></div>
+      </div>
+
+      <!-- 🎨 WORD SPECTRUM -->
+      <div id="wordSpectrumCard" class="card" style="padding:16px;display:flex;flex-direction:column;gap:12px;"></div>
+
+      <!-- 🤝 COLLOCATIONS & SPEAKING SHADOWING -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;">
+        <div id="collocationsCard" class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px;"></div>
+        <div id="shadowingCard" class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <!-- 📚 RANKED SENSES -->
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">📚 Ranked Senses</span>
+          <div id="posFilterBar" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+        </div>
+        <div id="rankedSensesList" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+
+      <!-- 🌳 WORD FAMILY -->
+      <div id="wordFamilyCard" class="card hidden animate-in" style="padding:16px;display:flex;flex-direction:column;gap:10px;"></div>
+
+      <!-- 📖 BOOK MARKS -->
+      <div class="card" style="padding:16px;border-color:rgba(99,102,241,0.35);display:flex;flex-direction:column;gap:10px;">
+        <div style="font-weight:700;font-size:14px;">📖 Book Marks — “<span id="bookMarkWord" style="color:var(--primary);">get</span>”</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <input id="noteTextInput" type="text" placeholder="Save a sentence or definition from a book..." style="flex:2;min-width:200px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:12px;" />
+          <input id="noteSourceInput" type="text" placeholder="Book / Page" style="flex:1;min-width:120px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:12px;" />
+          <button id="saveNoteBtn" class="btn btn-primary">Save</button>
+        </div>
+        <div id="savedNotesList" style="display:flex;flex-direction:column;gap:8px;font-size:12px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: IDIOMS -->
+    <section id="tab-idioms" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <div style="font-weight:800;font-size:16px;">💬 Idioms &amp; Phrasals</div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button class="pill idiom-chip" data-filter="">All</button>
+          <button class="pill idiom-chip" data-filter="get">get-phrases</button>
+          <button class="pill idiom-chip" data-filter="idiom">Idioms</button>
+          <button class="pill ai-ask-context" data-prompt="Teach me 3 useful daily idioms like 'get over' and how to speak them naturally" style="border-color:rgba(168,85,247,0.5);color:#c084fc;">✨ Ask AI</button>
+        </div>
+      </div>
+      <input id="idiomSearchInput" type="text" placeholder="Search phrases, meanings, or examples..."
+        style="width:100%;padding:10px 14px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:13px;" />
+      <div id="idiomsList" style="display:flex;flex-direction:column;gap:12px;"></div>
+    </section>
+
+    <!-- TAB 3: READER MODE (PASTE ANY STORY OR ARTICLE) -->
+    <section id="tab-reader" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div>
+            <div style="font-weight:800;font-size:16px;">📖 Story &amp; Paragraph Reader</div>
+            <div style="font-size:12px;color:var(--muted);">Paste any English paragraph, news, or book page — tap any highlighted word for instant Quick Snap &amp; DNA.</div>
+          </div>
+          <button id="readerSampleBtn" class="pill" style="font-size:11px;">Load Sample Story</button>
+        </div>
+        <textarea id="readerInput" rows="4" placeholder="Paste any English text here..."
+          style="width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:13px;resize:vertical;">Learning a new language can feel incomprehensible at first, but consistent habits help you get over obstacles and achieve unforgettable fluency.</textarea>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="readerAnalyzeBtn" class="btn btn-primary">✨ Analyze Text</button>
+          <button id="readerSpeakBtn" class="btn">🔊 Listen to Text</button>
+        </div>
+      </div>
+      <div id="readerOutput" class="card" style="padding:16px;font-size:15px;line-height:1.75;"></div>
+      <div id="readerPopup" class="card hidden animate-in" style="padding:14px;border-color:var(--primary);display:flex;flex-direction:column;gap:8px;"></div>
+    </section>
+
+    <!-- TAB 4: ARENA -->
+    <section id="tab-arena" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="card" style="padding:18px;display:flex;flex-direction:column;gap:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div>
+            <div style="font-weight:800;font-size:16px;">🎮 Arena — <span id="arenaWordLabel" style="color:var(--primary);">get</span></div>
+            <div style="font-size:12px;color:var(--muted);">DNA Games, 3D Visuals &amp; Memory Flip</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span id="arenaScorePill" class="pill" style="border-color:var(--success);color:var(--success);">✨ Score: 0</span>
+            <button class="pill ai-ask-context" data-prompt="Give me a helpful hint and 2 memory tricks for '{word}'" style="border-color:rgba(168,85,247,0.5);color:#c084fc;">✨ AI Hint</button>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;">
+          <input id="arenaCustomInput" type="text" placeholder="Type any word (e.g. authoritative, unforgettable, apple)..."
+            style="flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:13px;" />
+          <button id="arenaLoadBtn" class="btn btn-primary">Load Word</button>
+        </div>
+        <div id="arenaLoadMsg" class="hidden" style="font-size:12px;color:var(--warning);"></div>
+
+        <div class="no-scrollbar" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;">
+          <button class="btn btn-primary gmode-btn" data-mode="dna-split">🧬 DNA Deconstructor</button>
+          <button class="btn gmode-btn" data-mode="dna-build">🧩 DNA Puzzle</button>
+          <button class="btn gmode-btn" data-mode="dna-quiz">🔬 Prefix/Suffix Quiz</button>
+          <button class="btn gmode-btn" data-mode="root-detective">🧠 Root Detective</button>
+          <button class="btn gmode-btn" data-mode="family">🌳 Family Puzzle</button>
+          <button class="btn gmode-btn" data-mode="antonym">🎯 Antonym Clash</button>
+          <button class="btn gmode-btn" data-mode="chain">⛓️ Word Chain</button>
+          <button class="btn gmode-btn" data-mode="hangman">🔤 Mystery Word</button>
+          <button class="btn gmode-btn" data-mode="scramble">🔀 Word Scramble</button>
+          <button class="btn gmode-btn" data-mode="blitz">⚡ Rapid Blitz</button>
+          <button class="btn gmode-btn" data-mode="idiom-visual">🎭 Visual Idioms</button>
+          <button class="btn gmode-btn" data-mode="dna-swap">🔄 Prefix/Suffix Swap</button>
+          <button class="btn gmode-btn" data-mode="visual">🧊 3D Visual Match</button>
+          <button class="btn gmode-btn" data-mode="flip">🃏 3D Memory Flip</button>
+          <button class="btn gmode-btn" data-mode="cloze">📝 Context Cloze</button>
+        </div>
+
+        <div id="arenaBody" class="subcard" style="padding:16px;display:flex;flex-direction:column;gap:12px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: VAULT -->
+    <section id="tab-vault" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+        <div class="card" style="padding:14px;">
+          <div style="font-size:12px;color:var(--muted);">50k Offline Words</div>
+          <div id="vaultWordsCount" style="font-size:22px;font-weight:800;color:var(--success);margin-top:4px;">0</div>
+        </div>
+        <div class="card" style="padding:14px;">
+          <div style="font-size:12px;color:var(--muted);">Mastered / Practiced</div>
+          <div id="vaultMasteredCount" style="font-size:22px;font-weight:800;color:var(--primary);margin-top:4px;">0</div>
+        </div>
+        <div class="card" style="padding:14px;">
+          <div style="font-size:12px;color:var(--muted);">History Entries</div>
+          <div id="vaultHistoryCount" style="font-size:22px;font-weight:800;margin-top:4px;">0</div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+        <div>
+          <div style="font-weight:700;font-size:14px;">Smart Review &amp; Vault Controls</div>
+          <div style="font-size:12px;color:var(--muted);">14–24h recall reminder &amp; safe history reset (keeps 52k core pack).</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="exportCsvBtn" class="btn">📤 Export CSV</button>
+          <button id="sim15hBtn" class="btn btn-primary">⏱ Simulate 15h</button>
+          <button id="clearHistoryBtn" class="btn" style="border-color:var(--error);color:var(--error);">Clear History</button>
+        </div>
+      </div>
+
+      <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:10px;">
+        <div style="font-weight:700;font-size:14px;">Search History &amp; Repeat Counts</div>
+        <div id="historyList" style="display:flex;flex-direction:column;gap:8px;font-size:13px;"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- FLOATING SPARK AI BUTTON & DRAWER -->
+  <button id="aiFab" title="Open Spark AI Assistant"
+    style="position:fixed;bottom:18px;right:18px;z-index:90;padding:11px 16px;border-radius:999px;border:1px solid rgba(168,85,247,0.55);background:linear-gradient(135deg,#6366f1,#a855f7);color:#fff;font-weight:800;font-size:13px;box-shadow:0 8px 26px rgba(99,102,241,0.45);cursor:pointer;display:flex;align-items:center;gap:6px;">
+    <span>✨</span><span>Spark AI</span>
+  </button>
+
+  <aside id="aiDrawer" class="card hidden animate-in"
+    style="position:fixed;bottom:72px;right:12px;z-index:95;width:min(390px,calc(100% - 24px));height:min(540px,calc(100vh - 96px));background:var(--card);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 16px 42px rgba(0,0,0,0.65);border-color:rgba(168,85,247,0.45);">
+    <div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,rgba(99,102,241,0.16),rgba(168,85,247,0.14));">
+      <div>
+        <div style="font-weight:800;font-size:14px;display:flex;align-items:center;gap:6px;">
+          <span>✨ Spark AI Coach</span>
+          <span id="aiProviderBadge" style="font-size:10px;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,0.18);color:var(--success);font-weight:700;">Built-in</span>
+        </div>
+        <div style="font-size:11px;color:var(--muted);">Ask anything · English Speaking · Navigate App</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="aiSettingsToggle" class="pill" style="font-size:11px;" title="Configure Free AI Provider">⚙️</button>
+        <button id="aiCloseBtn" class="pill" style="font-size:11px;">✕</button>
+      </div>
+    </div>
+
+    <!-- Provider Settings -->
+    <div id="aiSettingsBox" class="subcard hidden" style="margin:10px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:12px;">
+      <div style="font-weight:700;">Choose AI Provider (Free Tiers &amp; Server Proxy)</div>
+      <select id="aiProviderSelect" style="padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:12px;">
+        <option value="local">Built-in Offline Tutor (WordNet 52k)</option>
+        <option value="server">Hosted Cloud Proxy (/api/chat)</option>
+        <option value="gemini">Google Gemini (Free Tier Key + News)</option>
+        <option value="groq">Meta Llama 3.3 via Groq (Free Tier Key)</option>
+        <option value="openrouter">OpenRouter (:free Models Key)</option>
+        <option value="ollama">Local Ollama (Free &amp; Offline)</option>
+      </select>
+      <div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input id="aiApiKeyInput" type="password" placeholder="Paste free API key (saved locally only)..."
+            style="flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:12px;" />
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="pill" style="font-size:10px;text-decoration:none;color:var(--sky);">🔑 Free Key</a>
+        </div>
+      </div>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+        <input id="aiWebSearchCheck" type="checkbox" checked />
+        <span>🌐 Live Web / News Search (Gemini Grounding)</span>
+      </label>
+      <div style="display:flex;gap:6px;">
+        <input id="aiModelInput" type="text" placeholder="Model ID"
+          style="flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:12px;" />
+        <button id="aiSaveCfgBtn" class="btn btn-primary" style="padding:6px 12px;font-size:12px;">Save</button>
+      </div>
+    </div>
+
+    <!-- Quick Prompt Chips -->
+    <div class="no-scrollbar" style="padding:8px 10px;border-bottom:1px solid var(--border);display:flex;gap:6px;overflow-x:auto;">
+      <button class="pill ai-quick-prompt" data-prompt="Explain '{word}' in super simple English" style="font-size:11px;white-space:nowrap;">Explain simple</button>
+      <button class="pill ai-quick-prompt" data-prompt="Let's practice English speaking using '{word}'" style="font-size:11px;white-space:nowrap;">🗣️ Speak practice</button>
+      <button class="pill ai-quick-prompt" data-prompt="Give 4 real-life sentences with '{word}'" style="font-size:11px;white-space:nowrap;">4 examples</button>
+      <button class="pill ai-quick-prompt" data-prompt="Check my grammar: I am very exciting to learn" style="font-size:11px;white-space:nowrap;">Check grammar</button>
+    </div>
+
+    <!-- Chat Messages -->
+    <div id="aiMessages" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;">
+      <div class="subcard" style="padding:10px;font-size:12px;line-height:1.45;">
+        👋 Hi! I'm <strong>Spark AI</strong>. Ask me anything about English, speaking practice, grammar, or words—or tap <strong>⚙️</strong> to connect your free <strong>Gemini</strong>, <strong>Meta Llama (Groq)</strong>, or <strong>Ollama</strong> model!
+      </div>
+    </div>
+
+    <!-- Direct AI Launch Links + Input Bar -->
+    <div style="padding:6px 10px;border-top:1px solid var(--border);display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11px;background:var(--card-2);">
+      <span style="color:var(--muted);">Open external (copies prompt):</span>
+      <a href="https://gemini.google.com/" target="_blank" rel="noopener" class="pill ai-direct-link" style="font-size:10px;text-decoration:none;color:var(--sky);">✨ Gemini</a>
+      <a href="https://chatgpt.com/" target="_blank" rel="noopener" class="pill ai-direct-link" style="font-size:10px;text-decoration:none;color:var(--success);">💬 ChatGPT</a>
+      <a href="https://www.meta.ai/" target="_blank" rel="noopener" class="pill ai-direct-link" style="font-size:10px;text-decoration:none;color:#c084fc;">🦙 Meta AI</a>
+    </div>
+    <div style="padding:10px;border-top:1px solid var(--border);display:flex;gap:6px;align-items:center;">
+      <button id="aiMicBtn" class="btn" style="padding:7px 10px;" title="Speak to AI">🎤</button>
+      <input id="aiChatInput" type="text" placeholder="Ask anything in English..."
+        style="flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:13px;" />
+      <button id="aiSendBtn" class="btn btn-primary" style="padding:8px 12px;">Send</button>
+    </div>
+  </aside>
+
+  <script type="module" src="./js/app.js?v=8"></script>
+</body>
+</html>
