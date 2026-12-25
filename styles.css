@@ -56,10 +56,10 @@ body {
 }
 .pill:hover { border-color: var(--primary); }
 .tap-word {
-  cursor: pointer; border-bottom: 1px dashed currentColor; border-radius: 3px; padding: 0 2px;
-  transition: background-color 0.15s, color 0.15s;
+  cursor: pointer; border-radius: 4px;
+  transition: background-color 0.14s, color 0.14s;
 }
-.tap-word:hover { background: rgba(99, 102, 241, 0.2); color: var(--primary); }
+.tap-word:hover { background: rgba(99, 102, 241, 0.16); color: var(--primary); }
 .map-node { cursor: pointer; transition: opacity 0.18s ease, transform 0.18s ease; }
 .map-node:hover { opacity: 0.85; transform: scale(1.03); transform-origin: center; }
 .hidden { display: none !important; }

@@ -198,9 +198,6 @@
         <div id="shadowingCard" class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px;"></div>
       </div>
 
-      <!-- 🔗 RELATED PHRASAL VERBS FOR BASE WORD -->
-      <div id="relatedPhrasalsCard" class="card hidden animate-in" style="padding:14px;display:flex;flex-direction:column;gap:8px;"></div>
-
       <!-- 📚 RANKED SENSES -->
       <div style="display:flex;flex-direction:column;gap:10px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -210,6 +207,9 @@
         <div id="multiPosBanner" class="subcard hidden" style="padding:8px 12px;font-size:12px;border-color:rgba(99,102,241,0.35);"></div>
         <div id="rankedSensesList" style="display:flex;flex-direction:column;gap:10px;"></div>
       </div>
+
+      <!-- 🔗 RELATED PHRASAL VERBS & IDIOMS (OXFORD ORDER: BENEATH RANKED SENSES) -->
+      <div id="relatedPhrasalsCard" class="card hidden animate-in" style="padding:16px;display:flex;flex-direction:column;gap:10px;"></div>
 
       <!-- 🌳 WORD FAMILY -->
       <div id="wordFamilyCard" class="card hidden animate-in" style="padding:16px;display:flex;flex-direction:column;gap:10px;"></div>
@@ -238,8 +238,12 @@
           <button class="pill ai-ask-context" data-prompt="Teach me 3 useful daily idioms like 'get over' and how to speak them naturally" style="border-color:rgba(168,85,247,0.5);color:#c084fc;">✨ Ask AI</button>
         </div>
       </div>
-      <input id="idiomSearchInput" type="text" placeholder="Search phrasal verbs, idioms, or inflections (e.g. 'look up', 'looking forward', 'look into')..."
-        style="width:100%;padding:10px 14px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:13px;" />
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input id="idiomSearchInput" type="text" placeholder="Search or fetch ANY idiom/phrasal online (e.g. 'bite the bullet', 'look up', 'call it a day')..."
+          style="flex:1;min-width:220px;padding:10px 14px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:13px;" />
+        <button id="idiomOnlineBtn" class="btn btn-primary">🌐 Fetch Online</button>
+      </div>
+      <div id="idiomOnlineStatus" class="subcard hidden" style="padding:8px 12px;font-size:12px;border-color:var(--sky);color:var(--sky);"></div>
       <div id="idiomsList" style="display:flex;flex-direction:column;gap:12px;"></div>
     </section>
 
@@ -396,7 +400,7 @@
         <div style="display:flex;gap:6px;align-items:center;">
           <input id="aiApiKeyInput" type="password" placeholder="Paste free API key (saved locally only)..."
             style="flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:12px;" />
-          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="pill" style="font-size:10px;text-decoration:none;color:var(--sky);">🔑 Free Key</a>
+          <a id="aiFreeKeyLink" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="pill" style="font-size:10px;text-decoration:none;color:var(--sky);">🔑 Free Key</a>
         </div>
       </div>
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
@@ -440,6 +444,6 @@
     </div>
   </aside>
 
-  <script type="module" src="./js/app.js?v=12"></script>
+  <script type="module" src="./js/app.js?v=13"></script>
 </body>
 </html>

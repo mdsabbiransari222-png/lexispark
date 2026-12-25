@@ -3,13 +3,24 @@ import { SFX } from './sfx.js';
 import { analyzeWordDNA, findWordFamily, resolveClickableWord } from './morphology.js';
 
 const PROVIDERS = {
-  local: { name: 'Built-in Offline Tutor (60k+)', needsKey: false, defaultModel: 'wiktionary-60k' },
-  server: { name: 'Hosted Cloud Proxy (/api/chat)', needsKey: false, defaultModel: 'server-auto' },
-  gemini: { name: 'Google Gemini (Free Tier + News)', needsKey: true, defaultModel: 'gemini-helium' },
-  groq: { name: 'Meta Llama via Groq (Free Tier)', needsKey: true, defaultModel: 'llama-3.3-70b-versatile' },
-  openrouter: { name: 'OpenRouter (:free models)', needsKey: true, defaultModel: 'meta-llama/llama-3.3-70b-instruct:free' },
-  ollama: { name: 'Local Ollama (Free & Offline)', needsKey: false, defaultModel: 'llama3.2' }
+  local: { name: 'Built-in Offline Tutor (60k+)', needsKey: false, defaultModel: 'wiktionary-60k', keyUrl: '' },
+  server: { name: 'Hosted Cloud Proxy (/api/chat)', needsKey: false, defaultModel: 'server-auto', keyUrl: '' },
+  gemini: { name: 'Google Gemini (Free Tier + News)', needsKey: true, defaultModel: 'gemini-helium', keyUrl: 'https://aistudio.google.com/apikey' },
+  groq: { name: 'Meta Llama via Groq (Free Tier)', needsKey: true, defaultModel: 'llama-3.3-70b-versatile', keyUrl: 'https://console.groq.com/keys' },
+  openrouter: { name: 'OpenRouter (:free models)', needsKey: true, defaultModel: 'meta-llama/llama-3.3-70b-instruct:free', keyUrl: 'https://openrouter.ai/keys' },
+  ollama: { name: 'Local Ollama (Free & Offline)', needsKey: false, defaultModel: 'llama3.2', keyUrl: '' }
 };
+
+function sanitizeModelForProvider(provider, model) {
+  const m = (model || '').trim();
+  const def = PROVIDERS[provider]?.defaultModel || '';
+  if (!m) return def;
+  const low = m.toLowerCase();
+  if (provider === 'groq' && (low.includes('gemini') || low.includes('wordnet') || low.includes('wiktionary') || low === 'server-auto')) return def;
+  if (provider === 'gemini' && (low.includes('llama') || low.includes('wordnet') || low.includes('wiktionary') || low === 'server-auto')) return def;
+  if (provider === 'openrouter' && (low.includes('wordnet') || low.includes('wiktionary') || low === 'server-auto')) return def;
+  return m;
+}
 
 export function initAIChat(appApi) {
   const panel = document.getElementById('aiDrawer');
@@ -29,18 +40,23 @@ export function initAIChat(appApi) {
 
   const cfg = JSON.parse(localStorage.getItem('lexispark_ai_cfg') || '{"provider":"local","key":"","model":"gemini-helium","webSearch":true}');
   providerSel.value = PROVIDERS[cfg.provider] ? cfg.provider : 'local';
+  cfg.provider = providerSel.value;
+  cfg.model = sanitizeModelForProvider(cfg.provider, cfg.model);
   keyInput.value = cfg.key || '';
-  modelInput.value = cfg.model || PROVIDERS[providerSel.value].defaultModel;
+  modelInput.value = cfg.model;
   if (webCheck) webCheck.checked = cfg.webSearch !== false;
   const history = [];
 
   function syncSettingsUI() {
     const p = PROVIDERS[providerSel.value];
     keyInput.parentElement.classList.toggle('hidden', !p.needsKey);
-    if (webCheck) webCheck.parentElement.classList.toggle('hidden', providerSel.value !== 'gemini' && providerSel.value !== 'server');
-    if (!modelInput.value || Object.values(PROVIDERS).some((x) => x.defaultModel === modelInput.value)) {
-      modelInput.value = p.defaultModel;
+    const keyLink = document.getElementById('aiFreeKeyLink');
+    if (keyLink && p.keyUrl) {
+      keyLink.href = p.keyUrl;
+      keyLink.textContent = providerSel.value === 'groq' ? '🔑 Groq Key' : providerSel.value === 'openrouter' ? '🔑 OpenRouter' : '🔑 Gemini Key';
     }
+    if (webCheck) webCheck.parentElement.classList.toggle('hidden', providerSel.value !== 'gemini' && providerSel.value !== 'server');
+    modelInput.value = sanitizeModelForProvider(providerSel.value, modelInput.value);
     document.getElementById('aiProviderBadge').textContent = p.name.split(' (')[0];
   }
   syncSettingsUI();
@@ -54,8 +70,9 @@ export function initAIChat(appApi) {
     SFX.click();
     cfg.provider = providerSel.value;
     cfg.key = keyInput.value.trim();
-    cfg.model = modelInput.value.trim() || PROVIDERS[cfg.provider].defaultModel;
+    cfg.model = sanitizeModelForProvider(cfg.provider, modelInput.value);
     cfg.webSearch = webCheck ? webCheck.checked : true;
+    modelInput.value = cfg.model;
     localStorage.setItem('lexispark_ai_cfg', JSON.stringify(cfg));
     syncSettingsUI();
     settingsBox.classList.add('hidden');
@@ -409,19 +426,29 @@ When recommending a specific vocabulary word to open or practice in LexiSpark, o
       ...history.map((h) => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }] })),
       { role: 'user', parts: [{ text: userText }] }
     ];
-    const body = { systemInstruction: { parts: [{ text: sysPrompt }] }, contents };
-    if (cfg.webSearch !== false) body.tools = [{ google_search: {} }];
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
-      body: JSON.stringify(body)
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const cand = data?.candidates?.[0];
-    const text = cand?.content?.parts?.map((p) => p.text).filter(Boolean).join('') || 'No response received.';
-    const sources = (cand?.groundingMetadata?.groundingChunks || []).map((c) => c.web).filter((w) => w && w.uri);
-    return { text, sources };
+    const tryModels = [...new Set([sanitizeModelForProvider('gemini', cfg.model), 'gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'])];
+    let lastErr = 'Unknown error';
+    for (const modelId of tryModels) {
+      for (const useSearch of (cfg.webSearch !== false ? [true, false] : [false])) {
+        const body = { systemInstruction: { parts: [{ text: sysPrompt }] }, contents };
+        if (useSearch) body.tools = [{ google_search: {} }];
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.key },
+          body: JSON.stringify(body)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          const cand = data?.candidates?.[0];
+          const text = cand?.content?.parts?.map((p) => p.text).filter(Boolean).join('') || 'No response received.';
+          const sources = (cand?.groundingMetadata?.groundingChunks || []).map((c) => c.web).filter((w) => w && w.uri);
+          return { text, sources };
+        }
+        lastErr = data?.error?.message || `HTTP ${res.status}`;
+        if (res.status === 401 || res.status === 403 || /api key/i.test(lastErr)) throw new Error(lastErr);
+      }
+    }
+    throw new Error(lastErr);
   }
 
   const endpoints = {
@@ -431,20 +458,35 @@ When recommending a specific vocabulary word to open or practice in LexiSpark, o
   };
   const headers = { 'Content-Type': 'application/json' };
   if (cfg.key && cfg.provider !== 'ollama') headers['Authorization'] = `Bearer ${cfg.key}`;
+  if (cfg.provider === 'openrouter') {
+    headers['HTTP-Referer'] = location.origin;
+    headers['X-Title'] = 'LexiSpark';
+  }
 
-  const res = await fetch(endpoints[cfg.provider], {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      model: cfg.model,
-      messages: [
-        { role: 'system', content: sysPrompt },
-        ...history.map((h) => ({ role: h.role, content: h.text })),
-        { role: 'user', content: userText }
-      ]
-    })
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json();
-  return { text: data?.choices?.[0]?.message?.content || 'No response received.', sources: [] };
+  const messages = [
+    { role: 'system', content: sysPrompt },
+    ...history.map((h) => ({ role: h.role, content: h.text })),
+    { role: 'user', content: userText }
+  ];
+
+  const primaryModel = sanitizeModelForProvider(cfg.provider, cfg.model);
+  const fallbacks = cfg.provider === 'groq'
+    ? [...new Set([primaryModel, 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'])]
+    : [primaryModel];
+
+  let lastErr = 'Unknown error';
+  for (const modelId of fallbacks) {
+    const res = await fetch(endpoints[cfg.provider], {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ model: modelId, messages })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      return { text: data?.choices?.[0]?.message?.content || 'No response received.', sources: [] };
+    }
+    lastErr = data?.error?.message || `HTTP ${res.status}`;
+    if (res.status === 401 || res.status === 403) throw new Error(lastErr);
+  }
+  throw new Error(lastErr);
 }

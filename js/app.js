@@ -5,7 +5,7 @@ import {
   getIdiomVisualSVG, getCollocations, getDifficultyTier, getSimpleSnapPhrases,
   simplifyMeaningText, normalizeQueryTokens, resolveClickableWord, getBundledAiImage, AI_ZONE_IMAGES
 } from './morphology.js';
-import { initAIChat } from './ai-chat.js?v=12';
+import { initAIChat } from './ai-chat.js?v=13';
 
 let lexiconMap = {};
 let vocabKeys = [];
@@ -87,7 +87,7 @@ function initPWAInstall() {
 
 function registerSW() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js?v=12').catch(() => {});
+    navigator.serviceWorker.register('./sw.js?v=13').catch(() => {});
   }
 }
 
@@ -250,6 +250,12 @@ function bindEvents() {
 
   $('saveNoteBtn').onclick = saveBookNote;
   $('idiomSearchInput').addEventListener('input', (e) => renderIdioms(e.target.value));
+  $('idiomSearchInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') searchIdiomOnline($('idiomSearchInput').value);
+  });
+  if ($('idiomOnlineBtn')) {
+    $('idiomOnlineBtn').onclick = () => searchIdiomOnline($('idiomSearchInput').value);
+  }
   document.querySelectorAll('.idiom-chip').forEach((c) => {
     c.onclick = () => {
       SFX.click();
@@ -464,6 +470,110 @@ async function handleSearchInput(raw) {
   await lookupWord(target, true);
 }
 
+function stripHtmlText(html) {
+  return (html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
+}
+
+async function fetchOnlinePhraseOrWord(rawQuery) {
+  const q = (rawQuery || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!q || !navigator.onLine) return null;
+
+  // 1. Wiktionary REST API (handles single words, phrasal verbs & idioms cleanly!)
+  try {
+    const res = await fetch(`https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(q.replace(/ /g, '_'))}`);
+    if (res.ok) {
+      const data = await res.json();
+      const enBlocks = data?.en || [];
+      if (enBlocks.length) {
+        const pos = [];
+        const meanings = [];
+        for (const blk of enBlocks) {
+          const pName = (blk.partOfSpeech || (q.includes(' ') ? 'Idiom / Phrase' : 'word'));
+          const pLow = pName.toLowerCase();
+          if (!pos.includes(pLow)) pos.push(pLow);
+          for (const d of (blk.definitions || []).slice(0, 3)) {
+            const defTxt = stripHtmlText(d.definition);
+            if (!defTxt || defTxt.length < 4) continue;
+            const exs = (d.parsedExamples || d.examples || [])
+              .map((ex) => stripHtmlText(typeof ex === 'string' ? ex : ex.example || ''))
+              .filter((t) => t && t.length >= 8 && t.length <= 180)
+              .slice(0, 2);
+            meanings.push([pLow, defTxt, exs]);
+            if (meanings.length >= 6) break;
+          }
+        }
+        if (meanings.length) {
+          const entry = { p: pos, c: q.includes(' ') ? 'communication' : 'general', m: meanings, s: [], a: [], src: 'Wiktionary Live API (Saved Offline)' };
+          lexiconMap[q] = entry;
+          await db.put('words', { w: q, d: entry });
+          if (q.includes(' ') && !phrasesList.some((p) => p.phrase.toLowerCase() === q)) {
+            phrasesList.unshift({
+              phrase: q,
+              type: pos[0] || 'Idiom / Phrase',
+              source: 'Wiktionary Live (Saved Offline)',
+              meanings: meanings.slice(0, 4).map((m, i) => ({
+                rank: i + 1,
+                meaning: m[1],
+                easy: m[2][0] ? [m[2][0]] : [`People often use “${q}” in everyday English.`],
+                complex: m[2][1] ? [m[2][1]] : [`In context, “${q}” conveys: ${simplifyMeaningText(m[1])}.`]
+              }))
+            });
+          }
+          if (!vocabKeys.includes(q)) vocabKeys.push(q);
+          return entry;
+        }
+      }
+    }
+  } catch {}
+
+  // 2. DictionaryAPI fallback (audio + definitions)
+  try {
+    const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(q)}`);
+    if (res.ok) {
+      const data = await res.json();
+      const first = data[0];
+      if (first?.meanings?.length) {
+        const pos = [], meanings = [], syns = new Set(), ants = new Set();
+        for (const m of first.meanings) {
+          if (!pos.includes(m.partOfSpeech)) pos.push(m.partOfSpeech);
+          for (const d of m.definitions.slice(0, 3)) {
+            meanings.push([m.partOfSpeech, d.definition, d.example ? [d.example] : []]);
+            (d.synonyms || []).forEach((s) => syns.add(s));
+            (d.antonyms || []).forEach((a) => ants.add(a));
+          }
+        }
+        const entry = { p: pos, c: 'general', m: meanings.slice(0, 6), s: [...syns].slice(0, 6), a: [...ants].slice(0, 5), src: 'DictionaryAPI (Saved Offline)' };
+        lexiconMap[q] = entry;
+        await db.put('words', { w: q, d: entry });
+        if (!vocabKeys.includes(q)) vocabKeys.push(q);
+        return entry;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+async function searchIdiomOnline(raw) {
+  const q = (raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!q) return;
+  const st = $('idiomOnlineStatus');
+  st.classList.remove('hidden');
+  if (!navigator.onLine) {
+    st.textContent = 'You are offline — showing saved local idioms & phrasal verbs only.';
+    return;
+  }
+  st.textContent = `🌐 Fetching “${q}” from Wiktionary live...`;
+  const fetched = await fetchOnlinePhraseOrWord(q);
+  if (fetched) {
+    SFX.success();
+    st.textContent = `✓ Found & saved “${q}” offline for future Airplane Mode use!`;
+    renderIdioms(q);
+  } else {
+    SFX.error();
+    st.textContent = `No exact online Wiktionary definition found for “${q}”. Try checking spelling or tap ✨ Ask AI.`;
+  }
+}
+
 async function lookupWord(word, recordHistory = true) {
   const w = resolveClickableWord(word, lexiconMap) || word.toLowerCase();
   currentWord = w;
@@ -473,8 +583,16 @@ async function lookupWord(word, recordHistory = true) {
   let sourceLabel = entry?.src || 'Wiktionary + WordNet (60k Offline)';
   audioUrls = { us: null, uk: null };
 
-  // Online Auto-Save if missing or to enrich audio/IPA
-  if (navigator.onLine) {
+  if (!entry && navigator.onLine) {
+    const fetched = await fetchOnlinePhraseOrWord(w);
+    if (fetched) {
+      entry = fetched;
+      sourceLabel = fetched.src || 'Wiktionary Live API (Saved Offline)';
+    }
+  }
+
+  // Enrich US/UK real audio when online for single words
+  if (navigator.onLine && !w.includes(' ')) {
     try {
       const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w)}`);
       if (res.ok) {
@@ -485,21 +603,6 @@ async function lookupWord(word, recordHistory = true) {
             if (ph.audio?.includes('-us')) audioUrls.us = ph.audio;
             if (ph.audio?.includes('-uk')) audioUrls.uk = ph.audio;
           }
-        }
-        if (!entry && first?.meanings) {
-          const pos = [], meanings = [], syns = new Set(), ants = new Set();
-          for (const m of first.meanings) {
-            if (!pos.includes(m.partOfSpeech)) pos.push(m.partOfSpeech);
-            for (const d of m.definitions.slice(0, 3)) {
-              meanings.push([m.partOfSpeech, d.definition, d.example ? [d.example] : []]);
-              (d.synonyms || []).forEach((s) => syns.add(s));
-              (d.antonyms || []).forEach((a) => ants.add(a));
-            }
-          }
-          entry = { p: pos, m: meanings.slice(0, 6), s: [...syns].slice(0, 6), a: [...ants].slice(0, 5) };
-          lexiconMap[w] = entry;
-          await db.put('words', { w, d: entry });
-          sourceLabel = 'Wiktionary API (Auto-Saved Offline)';
         }
       }
     } catch {}
@@ -636,17 +739,26 @@ function renderRelatedPhrasals(w) {
     return;
   }
   const matches = [];
+  const seen = new Set();
+  const addMatch = (phrase, typeLbl, meaning) => {
+    const low = phrase.toLowerCase();
+    if (seen.has(low) || matches.length >= 16) return;
+    seen.add(low);
+    matches.push({ phrase, typeLbl: typeLbl || 'Phrasal / Idiom', meaning: simplifyMeaningText(meaning || '') });
+  };
+  const rxWord = new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
   for (const p of phrasesList) {
-    if (p.phrase.toLowerCase().startsWith(w + ' ')) matches.push(p.phrase);
-    if (matches.length >= 8) break;
+    if (p.phrase.toLowerCase().startsWith(w + ' ') || rxWord.test(p.phrase)) {
+      addMatch(p.phrase, p.type, p.meanings?.[0]?.meaning || '');
+    }
   }
-  if (matches.length < 8) {
+  if (matches.length < 16) {
     for (let i = 0; i < vocabKeys.length; i++) {
       const k = vocabKeys[i];
-      if (k.startsWith(w + ' ') && !matches.includes(k)) {
-        matches.push(k);
-        if (matches.length >= 8) break;
+      if (k.startsWith(w + ' ')) {
+        addMatch(k, lexiconMap[k]?.p?.[0] || 'phrasal verb', lexiconMap[k]?.m?.[0]?.[1] || '');
       }
+      if (matches.length >= 16) break;
     }
   }
   if (!matches.length) {
@@ -655,9 +767,19 @@ function renderRelatedPhrasals(w) {
   }
   box.classList.remove('hidden');
   box.innerHTML = `
-    <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);">🔗 Phrasal Verbs &amp; Phrases with “${w}”</span>
-    <div style="display:flex;flex-wrap:wrap;gap:6px;">
-      ${matches.map((ph) => `<button class="pill ph-jump" data-ph="${ph}" style="border-color:rgba(56,189,248,0.45);color:var(--sky);">${ph}</button>`).join('')}
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+      <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--sky);">🔗 Phrasal Verbs &amp; Idioms with “${escHtml(w)}”</span>
+      <span style="font-size:11px;color:var(--muted);">${matches.length} related (tap any to open)</span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;">
+      ${matches.map((item) => `
+        <button class="subcard ph-jump" data-ph="${escHtml(item.phrase)}" style="padding:10px 12px;text-align:left;cursor:pointer;border-color:rgba(56,189,248,0.32);display:flex;flex-direction:column;gap:3px;color:var(--fg);">
+          <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">
+            <span style="font-weight:800;font-size:13px;color:var(--sky);">${escHtml(item.phrase)}</span>
+            <span style="font-size:9px;text-transform:uppercase;color:var(--muted);">${escHtml(item.typeLbl)}</span>
+          </div>
+          <span style="font-size:11px;color:var(--muted);line-height:1.35;">${escHtml(item.meaning || 'Tap to view full usage & examples')}</span>
+        </button>`).join('')}
     </div>`;
   box.querySelectorAll('.ph-jump').forEach((b) => {
     b.onclick = () => lookupWord(b.dataset.ph, true);
@@ -1075,9 +1197,15 @@ function renderIdioms(filter) {
             </div>
           </div>
         </div>`).join('')}
-    </div>`).join('') : '<div class="card" style="padding:20px;text-align:center;color:var(--muted);">No matching phrasal verbs or idioms found. Try “look up”, “looking forward”, or “break the ice”.</div>')
+    </div>`).join('') : `<div class="card" style="padding:20px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;color:var(--muted);">
+      <div>No offline match for <strong>“${escHtml(q)}”</strong>.</div>
+      <button id="idiomEmptyFetchBtn" class="btn btn-primary">🌐 Search Online &amp; Save “${escHtml(q)}”</button>
+    </div>`)
     + (filtered.length > 40 ? `<div style="text-align:center;font-size:12px;color:var(--muted);padding:6px;">Showing 40 of ${filtered.length} matches — type to filter further.</div>` : '');
 
+  if ($('idiomEmptyFetchBtn')) {
+    $('idiomEmptyFetchBtn').onclick = () => searchIdiomOnline(q);
+  }
   $('idiomsList').querySelectorAll('.idm-open').forEach((b) => {
     b.onclick = () => { switchTab('pulse'); handleSearchInput(b.dataset.ph); };
   });
