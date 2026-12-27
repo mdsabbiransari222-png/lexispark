@@ -5,11 +5,13 @@ import {
   getIdiomVisualSVG, getCollocations, getDifficultyTier, getSimpleSnapPhrases,
   simplifyMeaningText, normalizeQueryTokens, resolveClickableWord, getBundledAiImage, AI_ZONE_IMAGES
 } from './morphology.js';
-import { initAIChat } from './ai-chat.js?v=16';
+import { initAIChat } from './ai-chat.js?v=17';
 import {
   fetchMerriamBundle, mwBundleToLexiconEntry, getMerriamKeys, saveMerriamKeys, hasAnyMerriamKey
-} from './merriam.js?v=16';
+} from './merriam.js?v=17';
 
+let lumaApi = null;
+let pendingArcadeGame = '';
 let lexiconMap = {};
 let vocabKeys = [];
 let phrasesList = [];
@@ -25,6 +27,13 @@ let deferredInstallPrompt = null;
 
 const $ = (id) => document.getElementById(id);
 
+function resizeSearchBox() {
+  const el = $('searchInput');
+  if (!el || el.tagName !== 'TEXTAREA') return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight, 150)}px`;
+}
+
 // --- INIT ---
 async function init() {
   registerSW();
@@ -32,6 +41,7 @@ async function init() {
   initThemeAndSFX();
   initNetworkMonitor();
   initMerriamSettings();
+  initPlayVerse();
   bindEvents();
   await checkReviewReminder();
   await loadAffixes();
@@ -41,7 +51,7 @@ async function init() {
   analyzeReaderText();
   await lookupWord('get', false);
   await refreshVaultStats();
-  initAIChat({
+  lumaApi = initAIChat({
     getContext: () => ({
       tab: currentTab,
       word: currentWord,
@@ -54,8 +64,18 @@ async function init() {
     openWord: (w) => lookupWord(w, true),
     playWord: (w) => loadArenaWord(w),
     goTab: (t) => switchTab(t),
-    speak: (t, l) => speakWord(t, l)
+    speak: (t, l) => speakWord(t, l),
+    openPlayVerse: () => openPlayVerse()
   });
+  initSwipeGestures();
+  const logoBtn = $('brandLogoBtn');
+  if (logoBtn) {
+    logoBtn.onclick = () => {
+      SFX.click();
+      closePlayVerse();
+      lumaApi?.toggle();
+    };
+  }
 }
 
 function initPWAInstall() {
@@ -226,14 +246,22 @@ function bindEvents() {
 
   $('searchGoBtn').onclick = () => handleSearchInput($('searchInput').value);
   $('searchInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') handleSearchInput($('searchInput').value);
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSearchInput($('searchInput').value);
+    }
   });
-  $('searchInput').addEventListener('input', (e) => updateSuggestions(e.target.value));
+  $('searchInput').addEventListener('input', (e) => {
+    resizeSearchBox();
+    updateSuggestions(e.target.value);
+  });
+  resizeSearchBox();
   $('micBtn').onclick = startVoiceTyping;
 
   document.querySelectorAll('.quick-chip').forEach((chip) => {
     chip.onclick = () => {
       $('searchInput').value = chip.dataset.word;
+      resizeSearchBox();
       handleSearchInput(chip.dataset.word);
     };
   });
@@ -1595,15 +1623,23 @@ function selectGameMode(mode) {
   const related = getRelatedWords(w, entry);
 
   if (mode === 'arcade') {
+    const gParam = pendingArcadeGame ? `?game=${encodeURIComponent(pendingArcadeGame)}` : '';
+    pendingArcadeGame = '';
+    const srcUrl = `./games/arcade.html${gParam}`;
     body.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🕹️ LexiSpark English Language Arcade</span>
-        <a href="./games/arcade.html" target="_blank" rel="noopener" class="pill" style="font-size:11px;text-decoration:none;color:var(--sky);">↗ Open Fullscreen</a>
+        <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🕹️ PlayVerse · English Language Arcade</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="openPvFromArenaBtn" class="pill" style="font-size:11px;cursor:pointer;">☰ All Games</button>
+          <a href="${srcUrl}" target="_blank" rel="noopener" class="pill" style="font-size:11px;text-decoration:none;color:var(--sky);">↗ Open Fullscreen</a>
+        </div>
       </div>
       <div style="border-radius:16px;overflow:hidden;border:1px solid var(--border);background:#070615;height:680px;">
-        <iframe src="./games/arcade.html" title="LexiSpark English Language Arcade" style="width:100%;height:100%;border:0;display:block;" loading="lazy"></iframe>
+        <iframe src="${srcUrl}" title="LexiSpark English Language Arcade" style="width:100%;height:100%;border:0;display:block;" loading="lazy"></iframe>
       </div>
     `;
+    const pvBtn = $('openPvFromArenaBtn');
+    if (pvBtn) pvBtn.onclick = () => openPlayVerse();
     return;
   }
 
@@ -2640,6 +2676,158 @@ async function refreshVaultStats() {
   $('historyList').querySelectorAll('.hist-jump').forEach((b) => {
     b.onclick = () => { switchTab('pulse'); lookupWord(b.dataset.w, true); };
   });
+}
+
+// --- PLAYVERSE SLIDE-IN GAME LIST DRAWER (SWIPE LEFT) ---
+const PLAYVERSE_ARCADE = [
+  { id: 'phrasal', icon: '⚗️', title: 'Phrasal Forge', sub: 'Fuse verb + particle orb' },
+  { id: 'vocab', icon: '⚡', title: 'Definition Blitz', sub: 'Beat the timer' },
+  { id: 'synant', icon: '🎯', title: 'Syn / Ant Clash', sub: 'Closest vs opposite' },
+  { id: 'grammar', icon: '🛠️', title: 'Grammar Lab', sub: 'Instant explanations' }
+];
+
+const PLAYVERSE_CLASSIC = [
+  { mode: 'dna-split', icon: '🧬', title: 'Visual DNA', sub: 'Prefix + root + suffix' },
+  { mode: 'reel', icon: '🎬', title: 'LexiReel', sub: '4-scene motion reel' },
+  { mode: 'bubbles', icon: '🫧', title: 'Bubble Pop', sub: 'Floating meaning orbs' },
+  { mode: 'dna-build', icon: '🧩', title: 'DNA Snap Puzzle', sub: 'Build the word' },
+  { mode: 'dna-quiz', icon: '🔬', title: 'Affix Match', sub: 'Quiz root meanings' },
+  { mode: 'root-detective', icon: '🕵️', title: 'Word Detective', sub: 'Spot the hidden root' },
+  { mode: 'pair-match', icon: '🔗', title: 'Pair Matcher', sub: 'Match meanings fast' },
+  { mode: 'blitz', icon: '🏃', title: 'Word Runner', sub: 'Speed dash quiz' },
+  { mode: 'family', icon: '🌳', title: 'Family Puzzle', sub: 'Connected word roots' },
+  { mode: 'antonym', icon: '🎯', title: 'Antonym Clash', sub: 'Spot true opposites' },
+  { mode: 'chain', icon: '⛓️', title: 'Word Chain', sub: 'Link vocabulary' },
+  { mode: 'hangman', icon: '🔤', title: 'Mystery Word', sub: 'Guess letters' },
+  { mode: 'scramble', icon: '🔀', title: 'Word Scramble', sub: 'Unscramble tiles' },
+  { mode: 'idiom-visual', icon: '🎭', title: 'Visual Idioms', sub: 'Picture expressions' },
+  { mode: 'dna-swap', icon: '🔄', title: 'Affix Swap', sub: 'Swap prefixes/suffixes' },
+  { mode: 'visual', icon: '🧊', title: '3D Visual Match', sub: 'Match scenes & words' },
+  { mode: 'flip', icon: '🃏', title: '3D Memory Flip', sub: 'Flip card pairs' },
+  { mode: 'cloze', icon: '📝', title: 'Context Cloze', sub: 'Fill the sentence' }
+];
+
+function openPlayVerse() {
+  const drawer = $('playVerseDrawer');
+  const backdrop = $('playVerseBackdrop');
+  if (!drawer || !backdrop) return;
+  lumaApi?.close();
+  drawer.classList.remove('hidden');
+  backdrop.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closePlayVerse() {
+  const drawer = $('playVerseDrawer');
+  const backdrop = $('playVerseBackdrop');
+  if (!drawer || !backdrop) return;
+  drawer.classList.add('hidden');
+  backdrop.classList.add('hidden');
+  if (!lumaApi?.isOpen()) document.body.style.overflow = '';
+}
+
+function initPlayVerse() {
+  const body = $('playVerseBody');
+  const openBtn = $('playVerseBtn');
+  const closeBtn = $('playVerseCloseBtn');
+  const backdrop = $('playVerseBackdrop');
+  if (!body) return;
+
+  body.innerHTML = `
+    <div>
+      <div class="pv-section-title">⚡ Neon Arcade (Direct Launch)</div>
+      <div class="pv-grid">
+        ${PLAYVERSE_ARCADE.map((g) => `
+          <button class="pv-tile featured pv-arcade-btn" data-game="${g.id}">
+            <span style="font-size:20px;">${g.icon}</span>
+            <span class="pv-tile-title">${g.title}</span>
+            <span class="pv-tile-sub">${g.sub}</span>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+    <div>
+      <div class="pv-section-title">🎮 Classic Arena Modes (18)</div>
+      <div class="pv-grid">
+        ${PLAYVERSE_CLASSIC.map((g) => `
+          <button class="pv-tile pv-mode-btn" data-mode="${g.mode}">
+            <span style="font-size:18px;">${g.icon}</span>
+            <span class="pv-tile-title">${g.title}</span>
+            <span class="pv-tile-sub">${g.sub}</span>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+  `;
+
+  body.querySelectorAll('.pv-arcade-btn').forEach((btn) => {
+    btn.onclick = () => {
+      SFX.click();
+      pendingArcadeGame = btn.dataset.game;
+      currentGameMode = 'arcade';
+      closePlayVerse();
+      switchTab('arena');
+    };
+  });
+
+  body.querySelectorAll('.pv-mode-btn').forEach((btn) => {
+    btn.onclick = () => {
+      SFX.click();
+      currentGameMode = btn.dataset.mode;
+      closePlayVerse();
+      switchTab('arena');
+    };
+  });
+
+  if (openBtn) openBtn.onclick = () => { SFX.click(); openPlayVerse(); };
+  if (closeBtn) closeBtn.onclick = () => { SFX.click(); closePlayVerse(); };
+  if (backdrop) backdrop.onclick = closePlayVerse;
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('playVerseDrawer')?.classList.contains('hidden')) closePlayVerse();
+  });
+}
+
+// --- SWIPE GESTURES: RIGHT -> LUMA AI, LEFT -> PLAYVERSE ---
+function initSwipeGestures() {
+  let startX = 0;
+  let startY = 0;
+  let startTime = 0;
+  let active = false;
+
+  const shouldIgnore = (target) => {
+    if (!target || !target.closest) return true;
+    return Boolean(target.closest('input, textarea, select, iframe, .no-scrollbar, svg, #aiSettingsBox'));
+  };
+
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1 || shouldIgnore(e.target)) { active = false; return; }
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    startTime = Date.now();
+    active = true;
+  }, { passive: true });
+
+  document.addEventListener('touchend', (e) => {
+    if (!active || e.changedTouches.length !== 1) return;
+    active = false;
+    const dx = e.changedTouches[0].clientX - startX;
+    const dy = e.changedTouches[0].clientY - startY;
+    const dt = Date.now() - startTime;
+    if (dt > 650 || Math.abs(dx) < 75 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+
+    const lumaOpen = Boolean(lumaApi?.isOpen());
+    const pvOpen = !$('playVerseDrawer')?.classList.contains('hidden');
+
+    if (dx > 0) {
+      // Swipe RIGHT
+      if (pvOpen) closePlayVerse();
+      else if (!lumaOpen) { SFX.click(); lumaApi?.open(); }
+    } else {
+      // Swipe LEFT
+      if (lumaOpen) lumaApi?.close();
+      else if (!pvOpen) { SFX.click(); openPlayVerse(); }
+    }
+  }, { passive: true });
 }
 
 init();
