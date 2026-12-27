@@ -748,16 +748,20 @@ export function getAnimatedCoreVisualSVG(word, entry, cachedImageUrl = null) {
   </svg>`;
 }
 
-export function getIdiomVisualSVG(phrase) {
+export function getIdiomVisualSVG(phrase, meaning = '', showMeaning = true) {
   const p = (phrase || '').toLowerCase();
+  const safePhrase = String(phrase || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const shortMeaning = showMeaning
+    ? String(meaning || '').replace(/\s*\([^)]*\)/g, '').trim().slice(0, 52).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    : '';
   const aiMatch = getBundledAiImage(p)
     || (p.includes('break the ice') ? AI_WORD_IMAGES['break the ice'] : null)
     || (p.includes('piece of cake') ? AI_WORD_IMAGES['piece of cake'] : null)
     || (p.includes('look up') ? AI_WORD_IMAGES['look up'] : null);
   if (aiMatch) {
     return `<div style="position:relative;border-radius:14px;overflow:hidden;border:1px solid rgba(99,102,241,0.45);height:132px;background:#0b1020;">
-      <img src="${aiMatch}" alt="${phrase}" style="width:100%;height:100%;object-fit:cover;display:block;" />
-      <div style="position:absolute;inset:auto 0 0 0;padding:6px 10px;background:linear-gradient(transparent,rgba(11,16,32,0.88));font-size:11px;font-weight:800;color:#fff;text-align:center;">✨ ${phrase}</div>
+      <img src="${aiMatch}" alt="${safePhrase}" style="width:100%;height:100%;object-fit:cover;display:block;" />
+      <div style="position:absolute;inset:auto 0 0 0;padding:6px 10px;background:linear-gradient(transparent,rgba(11,16,32,0.88));font-size:11px;font-weight:800;color:#fff;text-align:center;">✨ ${safePhrase}</div>
     </div>`;
   }
   if (p.includes('break the ice')) {
@@ -859,10 +863,74 @@ export function getIdiomVisualSVG(phrase) {
       <text x="160" y="92" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">Solve Puzzle / Understand Clearly</text>
     </svg>`;
   }
-  return `<svg viewBox="0 0 320 110" style="width:100%;height:105px;">
-    <rect x="10" y="10" width="300" height="90" rx="14" fill="#6366f1" fill-opacity="0.12" stroke="#6366f1" stroke-opacity="0.4"/>
-    <text x="160" y="48" text-anchor="middle" font-size="22">💬✨</text>
-    <text x="160" y="76" text-anchor="middle" fill="currentColor" font-size="13" font-weight="800">${phrase}</text>
+
+  // Dynamic Meaning-Aware Animated Scene Engine for ALL 570+ idioms & newly fetched phrases
+  const hay = `${p} ${String(meaning || '').toLowerCase()}`;
+  const themes = [
+    { rx: /\b(time|day|hour|soon|late|wait|delay|put off|postpone|forever|once|moon|night|morning|final|good)\b/, c1: '#38bdf8', c2: '#6366f1', icon: '⏳', tag: 'TIME & MOMENT', anim: 'spin' },
+    { rx: /\b(weather|rain|storm|cloud|wind|snow|cold|freeze|ice|sick|ill)\b/, c1: '#06b6d4', c2: '#64748b', icon: '⛈️', tag: 'MOOD & WEATHER', anim: 'float' },
+    { rx: /\b(fire|burn|hot|heat|spark|angry|fury|boil|flame|passionate)\b/, c1: '#f97316', c2: '#f43f5e', icon: '🔥', tag: 'ENERGY & HEAT', anim: 'pulse' },
+    { rx: /\b(water|sea|wave|swim|dive|sink|sail|flow|tide|drink|liquid|flood)\b/, c1: '#0ea5e9', c2: '#14b8a6', icon: '🌊', tag: 'FLOW & TIDE', anim: 'sway' },
+    { rx: /\b(money|pay|cost|price|buy|sell|rich|poor|bank|worth|cheap|gold|cash)\b/, c1: '#f59e0b', c2: '#10b981', icon: '💰', tag: 'VALUE & COST', anim: 'bounce' },
+    { rx: /\b(heart|love|care|friend|feel|kind|happy|sad|cry|smile|hug|like|affection)\b/, c1: '#ec4899', c2: '#fb7185', icon: '💖', tag: 'HEART & EMOTION', anim: 'pulse' },
+    { rx: /\b(mind|think|idea|know|learn|study|understand|smart|clever|memory|forget|remember)\b/, c1: '#a855f7', c2: '#6366f1', icon: '💡', tag: 'MIND & INSIGHT', anim: 'pulse' },
+    { rx: /\b(say|tell|speak|talk|secret|spill|bean|mouth|word|whisper|argue|chat|call|ask|answer)\b/, c1: '#8b5cf6', c2: '#38bdf8', icon: '🗣️', tag: 'SPEECH & EXPRESSION', anim: 'bounce' },
+    { rx: /\b(hit|nail|break|fight|push|pull|force|strong|power|win|beat|crash|strike|cut)\b/, c1: '#f43f5e', c2: '#f59e0b', icon: '⚡', tag: 'ACTION & IMPACT', anim: 'shake' },
+    { rx: /\b(eye|see|watch|look|dark|light|bright|clear|blind|view|show|hide|appear|notice)\b/, c1: '#22d3ee', c2: '#a78bfa', icon: '👁️', tag: 'VISION & FOCUS', anim: 'float' },
+    { rx: /\b(run|walk|step|road|path|move|go|come|turn|carry|bring|climb|travel|leave|arrive|back|out|away)\b/, c1: '#10b981', c2: '#38bdf8', icon: '🚀', tag: 'MOTION & PATH', anim: 'sway' },
+    { rx: /\b(rule|law|agree|trust|judge|fair|abide|order|right|wrong|deal|promise|account|honor)\b/, c1: '#6366f1', c2: '#14b8a6', icon: '⚖️', tag: 'RULE & BALANCE', anim: 'float' },
+    { rx: /\b(grow|start|begin|build|make|create|end|stop|finish|work|try|help|keep|hold|hang|set)\b/, c1: '#34d399', c2: '#f59e0b', icon: '🌱', tag: 'GROWTH & CRAFT', anim: 'bounce' }
+  ];
+  let theme = themes.find((t) => t.rx.test(hay));
+  if (!theme) {
+    const palettes = [
+      { c1: '#6366f1', c2: '#22d3ee', icon: '✨', tag: 'IDIOMATIC SCENE', anim: 'float' },
+      { c1: '#a855f7', c2: '#ec4899', icon: '🌟', tag: 'FIGURATIVE SPARK', anim: 'pulse' },
+      { c1: '#10b981', c2: '#38bdf8', icon: '🧭', tag: 'LIVING PHRASE', anim: 'sway' },
+      { c1: '#f59e0b', c2: '#fb7185', icon: '🎭', tag: 'EXPRESSION ART', anim: 'bounce' }
+    ];
+    let h = 0;
+    for (let i = 0; i < p.length; i++) h = (h * 31 + p.charCodeAt(i)) >>> 0;
+    theme = palettes[h % palettes.length];
+  }
+
+  const gid = `ig_${Math.abs(p.split('').reduce((a, c) => (a * 33 + c.charCodeAt(0)) | 0, 7))}`;
+  const animTag = theme.anim === 'pulse'
+    ? '<animateTransform attributeName="transform" type="scale" values="1;1.14;1" dur="2.1s" repeatCount="indefinite"/>'
+    : theme.anim === 'sway'
+      ? '<animateTransform attributeName="transform" type="translate" values="-8,0; 8,0; -8,0" dur="3.1s" repeatCount="indefinite"/>'
+      : theme.anim === 'bounce'
+        ? '<animateTransform attributeName="transform" type="translate" values="0,3; 0,-5; 0,3" dur="2s" repeatCount="indefinite"/>'
+        : theme.anim === 'shake'
+          ? '<animateTransform attributeName="transform" type="rotate" values="-6; 6; -6" dur="1.8s" repeatCount="indefinite"/>'
+          : '<animateTransform attributeName="transform" type="translate" values="0,2; 0,-4; 0,2" dur="2.8s" repeatCount="indefinite"/>';
+
+  return `<svg viewBox="0 0 320 116" style="width:100%;height:112px;border-radius:12px;display:block;">
+    <defs>
+      <linearGradient id="${gid}" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="${theme.c1}" stop-opacity="0.28"/>
+        <stop offset="100%" stop-color="${theme.c2}" stop-opacity="0.22"/>
+      </linearGradient>
+    </defs>
+    <rect x="2" y="2" width="316" height="112" rx="14" fill="url(#${gid})" stroke="${theme.c1}" stroke-opacity="0.45" stroke-width="1.5"/>
+    <circle cx="52" cy="34" r="22" fill="${theme.c1}" fill-opacity="0.16">
+      <animate attributeName="r" values="18;28;18" dur="3.6s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="272" cy="82" r="26" fill="${theme.c2}" fill-opacity="0.16">
+      <animate attributeName="r" values="22;32;22" dur="4.2s" repeatCount="indefinite"/>
+    </circle>
+    <path d="M18 92 Q160 66 302 92" fill="none" stroke="${theme.c2}" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="6 5">
+      <animate attributeName="stroke-dashoffset" values="0;22" dur="2.4s" repeatCount="indefinite"/>
+    </path>
+    <rect x="14" y="12" width="112" height="18" rx="9" fill="#0b1020" fill-opacity="0.45"/>
+    <text x="70" y="24" text-anchor="middle" fill="${theme.c1}" font-size="8.5" font-weight="800" letter-spacing="0.6">${theme.tag}</text>
+    <g transform="translate(160, 48)">
+      <g>${animTag}
+        <text x="0" y="8" text-anchor="middle" font-size="28">${theme.icon}</text>
+      </g>
+    </g>
+    <text x="160" y="82" text-anchor="middle" fill="currentColor" font-size="13.5" font-weight="800">${safePhrase}</text>
+    ${shortMeaning ? `<text x="160" y="99" text-anchor="middle" fill="currentColor" fill-opacity="0.72" font-size="9.5" font-weight="600">${shortMeaning}${String(meaning || '').length > 52 ? '…' : ''}</text>` : ''}
   </svg>`;
 }
 
