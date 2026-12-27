@@ -246,6 +246,7 @@
         <input id="idiomSearchInput" type="text" placeholder="Search or fetch ANY idiom/phrasal online (e.g. 'bite the bullet', 'look up', 'call it a day')..."
           style="flex:1;min-width:220px;padding:10px 14px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:13px;" />
         <button id="idiomOnlineBtn" class="btn btn-primary">🌐 Fetch Online</button>
+        <button id="idiomEnrichBtn" class="btn" title="Auto-enrich idioms missing real examples & save offline">✨ Enrich Online</button>
       </div>
       <div id="idiomOnlineStatus" class="subcard hidden" style="padding:8px 12px;font-size:12px;border-color:var(--sky);color:var(--sky);"></div>
       <div id="idiomsList" style="display:flex;flex-direction:column;gap:12px;"></div>
@@ -334,6 +335,10 @@
           <div style="font-size:12px;color:var(--muted);">History Entries</div>
           <div id="vaultHistoryCount" style="font-size:22px;font-weight:800;margin-top:4px;">0</div>
         </div>
+        <div class="card" style="padding:14px;border-color:rgba(56,189,248,0.4);">
+          <div style="font-size:12px;color:var(--muted);">📈 Auto-Saved Growth</div>
+          <div id="vaultEnrichedCount" style="font-size:22px;font-weight:800;color:var(--sky);margin-top:4px;">0</div>
+        </div>
       </div>
 
       <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px;">
@@ -365,7 +370,7 @@
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
           <div>
             <div style="font-weight:700;font-size:14px;">📘 Merriam-Webster Dictionary API Keys</div>
-            <div style="font-size:12px;color:var(--muted);">Saved locally in your browser only. Powers live SD4, Thesaurus &amp; Learner's enrichment on Pulse.</div>
+            <div style="font-size:12px;color:var(--muted);">Saved locally in your browser only. Enriches definitions, examples, idioms/phrases (<code>dros</code>), synonyms &amp; antonyms — auto-saved offline.</div>
           </div>
           <span id="mwKeyStatusPill" class="pill" style="font-size:11px;">Not Configured</span>
         </div>
@@ -376,10 +381,12 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <button id="mwSaveKeysBtn" class="btn btn-primary" style="font-size:12px;">Save MW Keys</button>
+          <button id="mwTestKeysBtn" class="btn" style="font-size:12px;">🔌 Test MW Keys</button>
           <button id="mwClearKeysBtn" class="btn" style="font-size:12px;">Clear Keys</button>
           <a href="https://dictionaryapi.com/register/index" target="_blank" rel="noopener" class="pill" style="font-size:11px;text-decoration:none;color:var(--sky);">🔑 Get Free MW Keys</a>
           <span id="mwSaveMsg" style="font-size:12px;color:var(--success);"></span>
         </div>
+        <div id="mwTestStatus" style="font-size:12px;line-height:1.45;"></div>
       </div>
 
       <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:10px;">
@@ -517,6 +524,6 @@
     </div>
   </section>
 
-  <script type="module" src="./js/app.js?v=17"></script>
+  <script type="module" src="./js/app.js?v=18"></script>
 </body>
 </html>

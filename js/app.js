@@ -5,10 +5,18 @@ import {
   getIdiomVisualSVG, getCollocations, getDifficultyTier, getSimpleSnapPhrases,
   simplifyMeaningText, normalizeQueryTokens, resolveClickableWord, getBundledAiImage, AI_ZONE_IMAGES
 } from './morphology.js';
-import { initAIChat } from './ai-chat.js?v=17';
+import { initAIChat } from './ai-chat.js?v=18';
 import {
-  fetchMerriamBundle, mwBundleToLexiconEntry, getMerriamKeys, saveMerriamKeys, hasAnyMerriamKey
-} from './merriam.js?v=17';
+  fetchMerriamBundle, mwBundleToLexiconEntry, getMerriamKeys, saveMerriamKeys,
+  hasAnyMerriamKey, testAllMerriamKeys, mergeEntryWithOnline
+} from './merriam.js?v=18';
+
+let enrichedCount = 0;
+let lastFilteredIdioms = [];
+let reelPoolMode = 'mixed';
+let reelAutoNext = false;
+let reelAutoTimer = null;
+let reelKeyHandler = null;
 
 let lumaApi = null;
 let pendingArcadeGame = '';
@@ -171,13 +179,77 @@ async function loadAffixes() {
   } catch {}
 }
 
+async function loadEnrichedCount() {
+  try {
+    const rec = await db.get('meta', 'enrichedWords');
+    enrichedCount = Array.isArray(rec?.list) ? rec.list.length : 0;
+  } catch { enrichedCount = 0; }
+}
+
+async function recordEnrichedGrowth(word) {
+  if (!word) return;
+  try {
+    const rec = (await db.get('meta', 'enrichedWords')) || { k: 'enrichedWords', list: [] };
+    if (!Array.isArray(rec.list)) rec.list = [];
+    const low = word.toLowerCase();
+    if (!rec.list.includes(low)) {
+      rec.list.push(low);
+      await db.put('meta', rec);
+    }
+    enrichedCount = rec.list.length;
+    if ($('vaultEnrichedCount')) $('vaultEnrichedCount').textContent = String(enrichedCount);
+  } catch {}
+}
+
+async function persistCustomPhrase(phraseObj) {
+  if (!phraseObj?.phrase) return;
+  const lp = phraseObj.phrase.toLowerCase().trim();
+  if (!lp) return;
+  const existingIdx = phrasesList.findIndex((p) => p.phrase.toLowerCase() === lp);
+  if (existingIdx >= 0) {
+    // Replace only if incoming has real non-template examples or richer meanings
+    const cur = phrasesList[existingIdx];
+    const hasTemplate = (p) => (p.meanings || []).some((m) => (m.easy || []).concat(m.complex || []).some((ex) => /Try using “|expresses:|People often use “/.test(ex)));
+    if (hasTemplate(cur) || (phraseObj.meanings?.length || 0) >= (cur.meanings?.length || 0)) {
+      phrasesList[existingIdx] = { ...cur, ...phraseObj };
+    }
+  } else {
+    phrasesList.unshift(phraseObj);
+  }
+  try {
+    const saved = (await db.get('meta', 'customPhrases')) || { k: 'customPhrases', items: [] };
+    const list = Array.isArray(saved.items) ? saved.items : [];
+    const idx = list.findIndex((p) => p.phrase.toLowerCase() === lp);
+    if (idx >= 0) list[idx] = phraseObj;
+    else list.unshift(phraseObj);
+    saved.items = list.slice(0, 500);
+    await db.put('meta', saved);
+  } catch {}
+  await recordEnrichedGrowth(lp);
+}
+
 async function loadPhrases() {
   try {
     const res = await fetch('./data/phrases.json?v=11');
     phrasesList = await res.json();
-    syncPhrasesIntoLexicon();
-    renderIdioms('');
+  } catch {
+    phrasesList = [];
+  }
+  // Merge permanently saved online/MW idioms from IndexedDB so offline library grows over time!
+  try {
+    const saved = await db.get('meta', 'customPhrases');
+    const customItems = Array.isArray(saved?.items) ? saved.items : [];
+    for (const cp of customItems) {
+      if (!cp?.phrase) continue;
+      const lp = cp.phrase.toLowerCase().trim();
+      const idx = phrasesList.findIndex((p) => p.phrase.toLowerCase() === lp);
+      if (idx >= 0) phrasesList[idx] = { ...phrasesList[idx], ...cp };
+      else phrasesList.unshift(cp);
+    }
   } catch {}
+  await loadEnrichedCount();
+  syncPhrasesIntoLexicon();
+  renderIdioms('');
 }
 
 async function loadLexicon50k() {
@@ -194,13 +266,18 @@ async function loadLexicon50k() {
     } else {
       $('offlinePackBar').style.width = '100%';
       $('offlinePackStatus').textContent = `✓ All ${existingCount.toLocaleString()} entries verified & cached in IndexedDB for Airplane Mode.`;
+      // Overlay BOTH new words AND enriched online/MW versions saved in IndexedDB!
       const savedOnline = await db.getAll('words');
       for (const item of savedOnline) {
+        if (!item?.w || !item?.d) continue;
         if (!lexiconMap[item.w]) {
           lexiconMap[item.w] = item.d;
           vocabKeys.push(item.w);
+        } else if (item.d.enriched || item.d.mw || item.d.wikiImg || item.d.mwAudio) {
+          lexiconMap[item.w] = mergeEntryWithOnline(lexiconMap[item.w], item.d).entry;
         }
       }
+      $('packStatusPill').textContent = `${vocabKeys.length.toLocaleString()} Offline`;
     }
   } catch (e) {
     const cached = await db.getAll('words');
@@ -287,6 +364,9 @@ function bindEvents() {
   });
   if ($('idiomOnlineBtn')) {
     $('idiomOnlineBtn').onclick = () => searchIdiomOnline($('idiomSearchInput').value);
+  }
+  if ($('idiomEnrichBtn')) {
+    $('idiomEnrichBtn').onclick = () => enrichVisibleIdiomsOnline();
   }
   document.querySelectorAll('.idiom-chip').forEach((c) => {
     c.onclick = () => {
@@ -543,8 +623,10 @@ function initMerriamSettings() {
   const thesIn = $('mwThesaurusKeyInput');
   const learnIn = $('mwLearnersKeyInput');
   const saveBtn = $('mwSaveKeysBtn');
+  const testBtn = $('mwTestKeysBtn');
   const clearBtn = $('mwClearKeysBtn');
   const msg = $('mwSaveMsg');
+  const testOut = $('mwTestStatus');
   if (!sd4In || !saveBtn) return;
 
   const existing = getMerriamKeys();
@@ -558,11 +640,40 @@ function initMerriamSettings() {
     saveMerriamKeys({ sd4: sd4In.value, thesaurus: thesIn.value, learners: learnIn.value });
     syncMwStatusBadge();
     if (msg) {
-      msg.textContent = hasAnyMerriamKey() ? '✓ Saved locally! Lookups will now enrich from Merriam-Webster.' : 'Keys cleared.';
+      msg.textContent = hasAnyMerriamKey() ? '✓ Saved locally! Lookups will now enrich & cache offline from Merriam-Webster.' : 'Keys cleared.';
       setTimeout(() => { if (msg) msg.textContent = ''; }, 3500);
     }
     if (hasAnyMerriamKey() && currentWord) renderMerriamPanel(currentWord);
   };
+
+  if (testBtn) {
+    testBtn.onclick = async () => {
+      SFX.click();
+      const saved = saveMerriamKeys({ sd4: sd4In.value, thesaurus: thesIn.value, learners: learnIn.value });
+      syncMwStatusBadge();
+      if (!hasAnyMerriamKey()) {
+        if (testOut) testOut.innerHTML = `<span style="color:var(--warning);">Paste at least one Merriam-Webster API key first.</span>`;
+        return;
+      }
+      testBtn.disabled = true;
+      if (testOut) testOut.innerHTML = `⏳ Testing Merriam-Webster API key(s)...`;
+      try {
+        const checks = await testAllMerriamKeys(saved);
+        if (testOut) {
+          testOut.innerHTML = checks.map((c) =>
+            `<div style="color:${c.ok ? 'var(--success)' : 'var(--error)'};font-weight:600;">${escHtml(c.msg)}</div>`
+          ).join('');
+        }
+        if (checks.every((c) => c.ok)) SFX.success();
+        else SFX.error();
+      } catch (err) {
+        if (testOut) testOut.innerHTML = `<span style="color:var(--error);">✕ ${escHtml(err.message || 'Test failed')}</span>`;
+        SFX.error();
+      } finally {
+        testBtn.disabled = false;
+      }
+    };
+  }
 
   if (clearBtn) {
     clearBtn.onclick = () => {
@@ -574,6 +685,7 @@ function initMerriamSettings() {
       syncMwStatusBadge();
       const card = $('merriamCard');
       if (card) { card.classList.add('hidden'); card.innerHTML = ''; }
+      if (testOut) testOut.innerHTML = '';
       if (msg) {
         msg.textContent = 'Keys cleared.';
         setTimeout(() => { if (msg) msg.textContent = ''; }, 2500);
@@ -582,35 +694,10 @@ function initMerriamSettings() {
   }
 }
 
-async function renderMerriamPanel(word) {
-  const card = $('merriamCard');
-  if (!card) return;
-  if (!hasAnyMerriamKey() || !navigator.onLine) {
-    card.classList.add('hidden');
-    card.innerHTML = '';
-    return;
-  }
-
-  const seq = ++mwReqSeq;
-  card.classList.remove('hidden');
-  card.innerHTML = `<div style="font-size:12px;color:var(--muted);">📘 Fetching Merriam-Webster (SD4 · Thesaurus · Learner's) for “${escHtml(word)}”...</div>`;
-
-  const bundle = await fetchMerriamBundle(word);
-  if (seq !== mwReqSeq) return; // stale request
-
-  if (!bundle || !Object.keys(bundle.results || {}).length) {
-    if (bundle?.errors?.length) {
-      card.innerHTML = `<div style="font-size:12px;color:var(--warning);">📘 Merriam-Webster unavailable: ${escHtml(bundle.errors.join(' · '))}. Verify your API key(s) in Vault.</div>`;
-    } else {
-      card.classList.add('hidden');
-      card.innerHTML = '';
-    }
-    return;
-  }
-
+function paintMerriamCard(card, results, errors = [], fromCache = false) {
   const sections = [];
   for (const id of ['sd4', 'learners', 'thesaurus']) {
-    const r = bundle.results[id];
+    const r = results?.[id];
     if (!r) continue;
     if (!audioUrls.us && r.audioUrl) audioUrls.us = r.audioUrl;
 
@@ -631,6 +718,10 @@ async function renderMerriamPanel(word) {
       </div>
     `).join('');
 
+    const idmHtml = r.idioms?.length
+      ? `<div style="font-size:12px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);"><strong style="color:var(--warning);">Idioms &amp; Phrases (Saved Offline):</strong>${r.idioms.slice(0, 4).map((idm) => `<div style="margin-top:3px;">• <button class="pill mw-sug-chip" data-word="${escHtml(idm.phrase)}" style="font-size:11px;font-weight:700;">${escHtml(idm.phrase)}</button> <span style="color:var(--muted);">${escHtml(idm.meanings?.[0]?.meaning || '')}</span></div>`).join('')}</div>`
+      : '';
+
     const synHtml = r.syns?.length
       ? `<div style="font-size:12px;margin-top:4px;"><strong style="color:var(--success);">Synonyms:</strong> ${r.syns.slice(0, 10).map((s) => `<button class="pill mw-sug-chip" data-word="${escHtml(s)}" style="font-size:11px;margin:2px;">${escHtml(s)}</button>`).join('')}</div>`
       : '';
@@ -644,6 +735,7 @@ async function renderMerriamPanel(word) {
         ${r.ipa ? `<span style="font-family:monospace;font-size:11px;color:var(--muted);">${escHtml(r.ipa)}</span>` : ''}
       </div>
       ${defsHtml}
+      ${idmHtml}
       ${synHtml}
       ${antHtml}
     </div>`);
@@ -652,20 +744,89 @@ async function renderMerriamPanel(word) {
   if (!sections.length) {
     card.classList.add('hidden');
     card.innerHTML = '';
-    return;
+    return false;
   }
 
+  card.classList.remove('hidden');
   card.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-      <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--sky);">📘 Merriam-Webster Live</span>
+      <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--sky);">📘 Merriam-Webster ${fromCache ? '(Saved Offline)' : 'Live · Saved Offline'}</span>
       <span style="font-size:11px;color:var(--muted);">SD4 · Thesaurus · Learner's</span>
     </div>
     <div style="display:flex;flex-direction:column;gap:8px;">${sections.join('')}</div>
-    ${bundle.errors?.length ? `<div style="font-size:11px;color:var(--warning);">Note: ${escHtml(bundle.errors.join(' · '))}</div>` : ''}
+    ${errors?.length ? `<div style="font-size:11px;color:var(--warning);">Note: ${escHtml(errors.join(' · '))}</div>` : ''}
   `;
   card.querySelectorAll('.mw-sug-chip').forEach((btn) => {
     btn.onclick = () => lookupWord(btn.dataset.word, true);
   });
+  return true;
+}
+
+async function renderMerriamPanel(word) {
+  const card = $('merriamCard');
+  if (!card) return;
+  const cachedEntry = lexiconMap[word] || (await db.get('words', word))?.d;
+  if (cachedEntry?.mw) {
+    paintMerriamCard(card, cachedEntry.mw, [], true);
+  }
+  if (!hasAnyMerriamKey() || !navigator.onLine) {
+    if (!cachedEntry?.mw) { card.classList.add('hidden'); card.innerHTML = ''; }
+    return;
+  }
+  // Skip re-fetching if already cached from MW with all configured keys
+  const activeKeys = ['sd4', 'thesaurus', 'learners'].filter((id) => Boolean(getMerriamKeys()[id]));
+  if (cachedEntry?.mw && activeKeys.every((id) => Boolean(cachedEntry.mw[id]))) {
+    return;
+  }
+
+  const seq = ++mwReqSeq;
+  if (!cachedEntry?.mw) {
+    card.classList.remove('hidden');
+    card.innerHTML = `<div style="font-size:12px;color:var(--muted);">📘 Fetching Merriam-Webster (SD4 · Thesaurus · Learner's) for “${escHtml(word)}”...</div>`;
+  }
+
+  const bundle = await fetchMerriamBundle(word);
+  if (seq !== mwReqSeq) return; // stale request
+
+  if (!bundle || !Object.keys(bundle.results || {}).length) {
+    if (!cachedEntry?.mw) {
+      if (bundle?.errors?.length) {
+        card.innerHTML = `<div style="font-size:12px;color:var(--warning);">📘 Merriam-Webster unavailable: ${escHtml(bundle.errors.join(' · '))}. Check your key(s) with <strong>Test MW Keys</strong> in Vault.</div>`;
+      } else {
+        card.classList.add('hidden');
+        card.innerHTML = '';
+      }
+    }
+    return;
+  }
+
+  paintMerriamCard(card, bundle.results, bundle.errors, false);
+
+  // Merge MW data & idioms permanently into IndexedDB so offline dictionary grows!
+  const mwEntry = mwBundleToLexiconEntry(bundle);
+  if (mwEntry) {
+    const mergedRes = mergeEntryWithOnline(lexiconMap[word] || cachedEntry, mwEntry);
+    lexiconMap[word] = mergedRes.entry;
+    if (currentWord === word) {
+      currentEntry = mergedRes.entry;
+      if (mergedRes.changed) {
+        $('entrySourceText').textContent = 'Enriched · Saved Offline';
+        renderQuickSnap(word, mergedRes.entry);
+        renderRankedSenses(word, mergedRes.entry);
+        renderWordSpectrum(mergedRes.entry);
+      }
+    }
+    if (!vocabKeys.includes(word)) vocabKeys.push(word);
+    await db.put('words', { w: word, d: mergedRes.entry });
+    await recordEnrichedGrowth(word);
+    // Auto-save any idioms/phrases discovered inside Merriam-Webster `dros`!
+    if (mwEntry.idioms?.length) {
+      for (const idm of mwEntry.idioms) {
+        await persistCustomPhrase(idm);
+      }
+      renderIdioms($('idiomSearchInput')?.value || '');
+    }
+  }
 }
 
 async function fetchOnlinePhraseOrWord(rawQuery) {
@@ -772,32 +933,190 @@ async function searchIdiomOnline(raw) {
     st.textContent = 'You are offline — showing saved local idioms & phrasal verbs only.';
     return;
   }
-  st.textContent = `🌐 Fetching “${q}” from Wiktionary live...`;
+  st.textContent = `🌐 Fetching “${q}” from ${hasAnyMerriamKey() ? 'Merriam-Webster + ' : ''}Wiktionary live...`;
   const fetched = await fetchOnlinePhraseOrWord(q);
   if (fetched) {
+    const newPhrase = {
+      phrase: q,
+      type: fetched.p?.some((x) => /idiom/i.test(x)) ? 'Idiom' : (q.split(' ').length <= 3 ? 'Phrasal Verb' : 'Idiom'),
+      source: fetched.src || 'Online Live (Saved Offline)',
+      meanings: (fetched.m || []).slice(0, 4).map((m, i) => ({
+        rank: i + 1,
+        meaning: m[1],
+        easy: m[2]?.[0] ? [m[2][0]] : [`People use “${q}” in everyday English.`],
+        complex: m[2]?.[1] ? [m[2][1]] : [`In context, “${q}” means: ${simplifyMeaningText(m[1])}.`]
+      }))
+    };
+    if (newPhrase.meanings.length) await persistCustomPhrase(newPhrase);
+    if (fetched.idioms?.length) {
+      for (const idm of fetched.idioms) await persistCustomPhrase(idm);
+    }
     SFX.success();
-    st.textContent = `✓ Found & saved “${q}” offline for future Airplane Mode use!`;
+    st.textContent = `✓ Found & saved “${q}”${fetched.idioms?.length ? ` (+${fetched.idioms.length} MW idiom(s))` : ''} permanently offline!`;
     renderIdioms(q);
   } else {
     SFX.error();
-    st.textContent = `No exact online Wiktionary definition found for “${q}”. Try checking spelling or tap ✨ Ask AI.`;
+    st.textContent = `No exact online definition found for “${q}”. Check spelling or tap ✨ Ask AI.`;
   }
+}
+
+async function enrichVisibleIdiomsOnline() {
+  const st = $('idiomOnlineStatus');
+  const btn = $('idiomEnrichBtn');
+  if (!st) return;
+  st.classList.remove('hidden');
+  if (!navigator.onLine) {
+    st.textContent = 'You are offline — connect to the internet to enrich & save idioms automatically.';
+    return;
+  }
+  const hasTemplate = (p) => (p.meanings || []).some((m) => (m.easy || []).concat(m.complex || []).some((ex) => /Try using “|expresses:|People often use “/.test(ex)));
+  const targets = (lastFilteredIdioms.length ? lastFilteredIdioms : phrasesList)
+    .filter((p) => hasTemplate(p) || !(p.meanings?.[0]?.easy?.length))
+    .slice(0, 6);
+  if (!targets.length) {
+    st.textContent = '✓ All visible idioms already have saved examples!';
+    return;
+  }
+  if (btn) btn.disabled = true;
+  let updated = 0;
+  for (let i = 0; i < targets.length; i++) {
+    const p = targets[i];
+    st.textContent = `✨ Enriching ${i + 1}/${targets.length}: “${p.phrase}” (${hasAnyMerriamKey() ? 'MW + ' : ''}Wiktionary)...`;
+    try {
+      const fetched = await fetchOnlinePhraseOrWord(p.phrase);
+      if (fetched?.m?.length) {
+        const realExs = fetched.m.flatMap((m) => m[2] || []).filter(Boolean);
+        if (realExs.length) {
+          const enriched = {
+            ...p,
+            source: `${p.source.split(' · ')[0]} + ${hasAnyMerriamKey() ? 'MW' : 'Wiktionary'} (Saved)`,
+            meanings: fetched.m.slice(0, 4).map((m, idx) => ({
+              rank: idx + 1,
+              meaning: m[1] || p.meanings?.[idx]?.meaning || p.meanings?.[0]?.meaning || '',
+              easy: m[2]?.[0] ? [m[2][0]] : [realExs[0]],
+              complex: m[2]?.[1] ? [m[2][1]] : [realExs[1] || realExs[0]]
+            }))
+          };
+          await persistCustomPhrase(enriched);
+          updated += 1;
+        }
+      }
+    } catch {}
+  }
+  if (btn) btn.disabled = false;
+  syncPhrasesIntoLexicon();
+  renderIdioms($('idiomSearchInput')?.value || '');
+  SFX.success();
+  st.textContent = updated
+    ? `✓ Enriched & saved ${updated} idiom(s) permanently into offline storage!`
+    : `Checked ${targets.length} idiom(s) — add Merriam-Webster keys in Vault for even deeper examples.`;
+}
+
+async function autoEnrichEntryOnline(w, entry) {
+  if (!navigator.onLine || !entry) return null;
+  const needsDefs = !(entry.m?.length);
+  const needsEx = !(entry.m?.[0]?.[2]?.length);
+  const needsSyns = !(entry.s?.length);
+  const needsIpa = !(entry.i?.[0]);
+  if (!needsDefs && !needsEx && !needsSyns && !needsIpa) return null;
+
+  let cur = entry;
+  let didGrow = false;
+
+  // Try DictionaryAPI for missing definitions / examples / synonyms / IPA / audio
+  if (!w.includes(' ')) {
+    try {
+      const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w)}`);
+      if (res.ok) {
+        const data = await res.json();
+        const first = data[0];
+        if (first?.phonetics) {
+          for (const ph of first.phonetics) {
+            if (ph.audio?.includes('-us')) audioUrls.us = ph.audio;
+            if (ph.audio?.includes('-uk')) audioUrls.uk = ph.audio;
+          }
+        }
+        const incoming = { p: [], m: [], s: [], a: [], i: ['', ''], src: 'DictionaryAPI Enriched' };
+        if (first?.phonetic) incoming.i[0] = first.phonetic;
+        for (const m of first?.meanings || []) {
+          if (m.partOfSpeech && !incoming.p.includes(m.partOfSpeech)) incoming.p.push(m.partOfSpeech);
+          for (const d of (m.definitions || []).slice(0, 3)) {
+            incoming.m.push([m.partOfSpeech || 'word', d.definition, d.example ? [d.example] : []]);
+            (d.synonyms || []).forEach((s) => incoming.s.push(s));
+            (d.antonyms || []).forEach((a) => incoming.a.push(a));
+          }
+        }
+        const merged = mergeEntryWithOnline(cur, incoming);
+        cur = merged.entry;
+        didGrow = didGrow || merged.changed;
+      }
+    } catch {}
+  }
+
+  // Fill still-missing definitions/examples from Wiktionary REST API (great for idioms, phrasals & rare words!)
+  if (!(cur.m?.length) || !(cur.m?.[0]?.[2]?.length)) {
+    try {
+      const res = await fetch(`https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(w.replace(/ /g, '_'))}`);
+      if (res.ok) {
+        const data = await res.json();
+        const enBlocks = data?.en || [];
+        const incoming = { p: [], m: [], s: [], a: [], src: 'Wiktionary Enriched' };
+        for (const blk of enBlocks) {
+          const pLow = (blk.partOfSpeech || 'word').toLowerCase();
+          if (!incoming.p.includes(pLow)) incoming.p.push(pLow);
+          for (const d of (blk.definitions || []).slice(0, 3)) {
+            const defTxt = stripHtmlText(d.definition);
+            if (!defTxt || defTxt.length < 4) continue;
+            const exs = (d.parsedExamples || d.examples || [])
+              .map((ex) => stripHtmlText(typeof ex === 'string' ? ex : ex.example || ''))
+              .filter((t) => t && t.length >= 8 && t.length <= 180)
+              .slice(0, 2);
+            incoming.m.push([pLow, defTxt, exs]);
+          }
+        }
+        if (incoming.m.length) {
+          const merged = mergeEntryWithOnline(cur, incoming);
+          cur = merged.entry;
+          didGrow = didGrow || merged.changed;
+        }
+      }
+    } catch {}
+  }
+
+  if (didGrow) {
+    cur.enriched = true;
+    cur.updatedAt = Date.now();
+    lexiconMap[w] = cur;
+    await db.put('words', { w, d: cur });
+    await recordEnrichedGrowth(w);
+    if (!vocabKeys.includes(w)) {
+      vocabKeys.push(w);
+      if ($('packStatusPill')) $('packStatusPill').textContent = `${vocabKeys.length.toLocaleString()} Offline`;
+    }
+    return cur;
+  }
+  return null;
 }
 
 async function lookupWord(word, recordHistory = true) {
   const w = resolveClickableWord(word, lexiconMap) || word.toLowerCase();
   currentWord = w;
   $('searchInput').value = w;
+  resizeSearchBox();
 
   let entry = lexiconMap[w] || (await db.get('words', w))?.d || null;
   let sourceLabel = entry?.src || 'Wiktionary + WordNet (60k Offline)';
-  audioUrls = { us: null, uk: null };
+  audioUrls = { us: entry?.mwAudio || null, uk: null };
 
   if (!entry && navigator.onLine) {
     const fetched = await fetchOnlinePhraseOrWord(w);
     if (fetched) {
       entry = fetched;
-      sourceLabel = fetched.src || 'Wiktionary Live API (Saved Offline)';
+      sourceLabel = fetched.src || 'Online Auto-Fetch (Saved Offline)';
+      await recordEnrichedGrowth(w);
+      if (fetched.idioms?.length) {
+        for (const idm of fetched.idioms) await persistCustomPhrase(idm);
+      }
     }
   }
 
@@ -820,7 +1139,7 @@ async function lookupWord(word, recordHistory = true) {
 
   if (!entry) {
     $('wordTitle').textContent = w;
-    $('quickSnapGrid').innerHTML = `<div class="subcard" style="padding:10px;font-size:13px;">Word not found in 60k+ offline pack. Connect online to auto-fetch & save it!</div>`;
+    $('quickSnapGrid').innerHTML = `<div class="subcard" style="padding:10px;font-size:13px;">${navigator.onLine ? `No online dictionary entry found for “${escHtml(w)}”. Check spelling or configure Merriam-Webster keys in Vault.` : `Word not found in offline pack yet. Connect online once and LexiSpark will fetch & save it automatically!`}</div>`;
     $('rankedSensesList').innerHTML = '';
     return;
   }
@@ -835,7 +1154,9 @@ async function lookupWord(word, recordHistory = true) {
 
   const hist = await db.get('history', w);
   $('searchCountPill').textContent = `Searched ${hist?.count || 1}×`;
-  $('entrySourceText').textContent = navigator.onLine ? 'Online · Saved Offline' : '60k+ Offline Mode';
+  $('entrySourceText').textContent = navigator.onLine
+    ? (entry.enriched ? 'Enriched · Saved Offline' : 'Online · Saved Offline')
+    : (entry.enriched ? 'Offline (Auto-Enriched)' : '60k+ Offline Mode');
   $('sourceLabel').textContent = sourceLabel;
   $('wordTitle').textContent = w;
   $('bookMarkWord').textContent = w;
@@ -864,7 +1185,24 @@ async function lookupWord(word, recordHistory = true) {
   renderWordFamily(w);
   await renderSavedNotes(w);
   await refreshVaultStats();
-  if (navigator.onLine && !getBundledAiImage(w) && !['apple', 'dog', 'cat'].includes(w) && !w.startsWith('author') && entry.p?.[0] === 'noun') {
+
+  // Progressive background auto-enrichment when online so local offline storage keeps growing!
+  if (navigator.onLine) {
+    autoEnrichEntryOnline(w, entry).then((grown) => {
+      if (grown && currentWord === w) {
+        currentEntry = grown;
+        $('entrySourceText').textContent = '✨ Enriched · Saved Offline';
+        if (grown.i?.[0]) $('usIpa').textContent = grown.i[0];
+        if (grown.i?.[1]) $('ukIpa').textContent = grown.i[1];
+        renderQuickSnap(w, grown);
+        renderWordSpectrum(grown);
+        renderRankedSenses(w, grown);
+        renderShadowing(w, grown);
+      }
+    });
+  }
+
+  if (navigator.onLine && !getBundledAiImage(w) && !entry.wikiImg && !['apple', 'dog', 'cat'].includes(w) && !w.startsWith('author') && (entry.p?.[0] === 'noun' || w.includes(' '))) {
     fetchWikiThumbnail(w);
   }
 }
@@ -875,14 +1213,21 @@ async function fetchWikiThumbnail(w) {
     if (!res.ok) return;
     const data = await res.json();
     const imgUrl = data?.thumbnail?.source;
-    if (imgUrl && currentWord === w) {
-      $('heroVisualBox').innerHTML = getAnimatedCoreVisualSVG(w, currentEntry, imgUrl);
+    if (imgUrl) {
+      if (lexiconMap[w]) {
+        lexiconMap[w].wikiImg = imgUrl;
+        lexiconMap[w].enriched = true;
+        db.put('words', { w, d: lexiconMap[w] }).catch(() => {});
+      }
+      if (currentWord === w) {
+        $('heroVisualBox').innerHTML = getAnimatedCoreVisualSVG(w, currentEntry, imgUrl);
+      }
     }
   } catch {}
 }
 
 function renderHeroVisual(w, entry) {
-  $('heroVisualBox').innerHTML = getAnimatedCoreVisualSVG(w, entry);
+  $('heroVisualBox').innerHTML = getAnimatedCoreVisualSVG(w, entry, entry?.wikiImg || null);
 }
 
 function renderWordFamily(w) {
@@ -1383,6 +1728,7 @@ function renderIdioms(filter) {
     return lp.includes(q) || lp.includes(norm) || p.type.toLowerCase().includes(q) ||
       p.meanings.some((m) => m.meaning.toLowerCase().includes(q));
   });
+  lastFilteredIdioms = filtered;
   const list = filtered.slice(0, 40);
   $('idiomsList').innerHTML = (list.length ? list.map((p) => `
     <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:10px;">
@@ -1390,7 +1736,7 @@ function renderIdioms(filter) {
         <button class="pill idm-open" data-ph="${p.phrase}" style="font-weight:800;font-size:15px;border-color:var(--primary);">${p.phrase} 🔍</button>
         <span style="font-size:11px;padding:2px 8px;border-radius:6px;background:rgba(99,102,241,0.16);color:#818cf8;font-weight:700;">${p.type} · ${p.source}</span>
       </div>
-      <div class="subcard" style="padding:8px;max-width:340px;">${getIdiomVisualSVG(p.phrase)}</div>
+      <div class="subcard" style="padding:8px;max-width:360px;">${getIdiomVisualSVG(p.phrase, p.meanings?.[0]?.meaning || '')}</div>
       ${p.meanings.map((m) => `
         <div class="subcard" style="padding:12px;display:flex;flex-direction:column;gap:8px;">
           <div style="display:flex;gap:8px;align-items:flex-start;">
@@ -1643,89 +1989,339 @@ function selectGameMode(mode) {
     return;
   }
 
-  if (mode === 'reel') {
-    const aiBg = getBundledAiImage(w) || AI_ZONE_IMAGES.bubbles;
-    const rawEx = entry?.m?.[0]?.[2]?.[0] || buildFallbackExamples(w, pos, def)[0];
-    const exMasked = rawEx.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\w*`, 'ig'), '_____');
-    const frames = [
-      { tag: 'SCENE 1 / 4 · VISUAL CLUE', title: `${posAll} · Watch the scene!`, caption: dna.prefix || dna.suffix ? `Contains ${dna.prefix ? dna.prefix.part + ' ' : ''}${dna.suffix ? '…' + dna.suffix.part : ''}` : 'Focus on the visual scene & feel.' },
-      { tag: 'SCENE 2 / 4 · DNA & ORIGIN', title: `Core Root: “${dna.core.part}”`, caption: dna.core.meaning },
-      { tag: 'SCENE 3 / 4 · REAL CONTEXT', title: 'Complete the sentence mentally:', caption: `“${exMasked}”` },
-      { tag: 'SCENE 4 / 4 · FINAL REVEAL', title: `“${w}”`, caption: dnaSummary }
-    ];
-    let step = 0;
-    let paused = false;
-    const distractors = getDistractorWords([w, ...related], pos, 2);
-    const opts = shuffleArr([
-      { t: dnaSummary, ok: true },
-      ...distractors.map((d) => ({ t: d.def, ok: false }))
-    ]);
+  if (reelAutoTimer) { clearTimeout(reelAutoTimer); reelAutoTimer = null; }
+  if (reelKeyHandler) { document.removeEventListener('keydown', reelKeyHandler); reelKeyHandler = null; }
 
-    body.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-        <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🎬 LexiReel — Visual Motion Reel: “${escHtml(w)}”</span>
-        <div style="display:flex;gap:6px;">
-          <button id="reelAudioBtn" class="pill" style="cursor:pointer;">🔊 Say Word</button>
-          <button id="reelToggleBtn" class="pill" style="cursor:pointer;">⏸ Pause</button>
-          <button id="reelRestartBtn" class="pill" style="cursor:pointer;">↺ Replay</button>
+  if (mode === 'reel') {
+    const REEL_KEY = 'lexispark_reel_stats_v1';
+    const defaultStats = { xp: 0, streak: 0, bestStreak: 0, played: 0, correct: 0, skills: { idioms: 0, dna: 0, meaning: 0, speed: 0 } };
+    let rStats = { ...defaultStats, skills: { ...defaultStats.skills } };
+    try {
+      const saved = JSON.parse(localStorage.getItem(REEL_KEY) || '{}');
+      rStats = { ...defaultStats, ...saved, skills: { ...defaultStats.skills, ...(saved.skills || {}) } };
+    } catch {}
+    const saveReelStats = () => { try { localStorage.setItem(REEL_KEY, JSON.stringify(rStats)); } catch {} };
+
+    const pickNextItem = () => {
+      if (reelPoolMode === 'current') {
+        return { kind: w.includes(' ') ? 'idiom' : 'word', term: w, entry };
+      }
+      const useIdiom = reelPoolMode === 'idioms' || (reelPoolMode === 'mixed' && phrasesList.length && Math.random() < 0.45);
+      if (useIdiom && phrasesList.length) {
+        const pm = phrasesList[Math.floor(Math.random() * phrasesList.length)];
+        const m0 = pm.meanings?.[0] || { meaning: 'Common English expression', easy: [], complex: [] };
+        return {
+          kind: 'idiom',
+          term: pm.phrase,
+          type: pm.type || 'Idiom',
+          def: m0.meaning,
+          ex: m0.easy?.[0] || m0.complex?.[0] || `We used “${pm.phrase}” naturally in conversation.`,
+          source: pm.source || 'Idioms Pack'
+        };
+      }
+      const pool = vocabKeys.slice(0, Math.min(8000, vocabKeys.length));
+      for (let tries = 0; tries < 20 && pool.length; tries++) {
+        const rw = pool[Math.floor(Math.random() * pool.length)];
+        const re = lexiconMap[rw];
+        if (re?.m?.[0]?.[1] && !rw.includes(' ') && re.m[0][1].length >= 10) {
+          return { kind: 'word', term: rw, entry: re };
+        }
+      }
+      return { kind: 'word', term: w, entry };
+    };
+
+    const renderSkillBar = (label, icon, pts, color) => {
+      const lvl = Math.floor(pts / 50) + 1;
+      const pct = Math.min(100, Math.round(((pts % 50) / 50) * 100));
+      return `<div class="reel-skill-card">
+        <div style="display:flex;justify-content:space-between;font-weight:700;">
+          <span>${icon} ${label}</span>
+          <span style="color:${color};">L${lvl}</span>
         </div>
-      </div>
-      <div class="reel-stage">
-        <img id="reelBgImg" class="reel-bg-img" src="${aiBg}" alt="${escHtml(w)}" />
-        <div class="reel-overlay">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span id="reelTag" style="font-size:10px;font-weight:800;letter-spacing:0.08em;padding:3px 9px;border-radius:999px;background:rgba(99,102,241,0.75);">${frames[0].tag}</span>
-            <span style="font-size:10px;font-weight:700;padding:3px 8px;border-radius:999px;background:rgba(15,23,42,0.72);">${getBundledAiImage(w) ? '✨ AI Scene' : '🎨 Motion Scene'}</span>
+        <div class="reel-skill-bar"><div class="reel-skill-fill" style="width:${pct}%;background:${color};"></div></div>
+      </div>`;
+    };
+
+    const renderReelCard = () => {
+      if (reelTimer) { clearInterval(reelTimer); reelTimer = null; }
+      if (reelAutoTimer) { clearTimeout(reelAutoTimer); reelAutoTimer = null; }
+
+      const item = pickNextItem();
+      const term = item.term;
+      const isIdiom = item.kind === 'idiom';
+      const itemEntry = isIdiom ? (lexiconMap[term] || null) : item.entry;
+      const itemDna = analyzeWordDNA(term, lexiconMap);
+      const itemPos = isIdiom ? (item.type || 'Idiom / Phrase') : (itemEntry?.p?.[0] || 'word');
+      const itemDef = isIdiom ? item.def : (itemEntry?.m?.[0]?.[1] || 'core vocabulary word');
+      const itemSimple = simplifyMeaningText(itemDef);
+      const itemEx = isIdiom
+        ? item.ex
+        : (itemEntry?.m?.[0]?.[2]?.[0] || buildFallbackExamples(term, itemPos, itemDef)[0]);
+      const exMasked = itemEx.replace(new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\w*`, 'ig'), '_____');
+      const correctTxt = itemSimple || itemDef;
+
+      // Build 2 smart distractors
+      let distractorTexts = [];
+      if (isIdiom && phrasesList.length >= 4) {
+        const shuffledP = shuffleArr(phrasesList.filter((p) => p.phrase.toLowerCase() !== term.toLowerCase()));
+        distractorTexts = shuffledP.slice(0, 2).map((p) => simplifyMeaningText(p.meanings?.[0]?.meaning || 'Another expression'));
+      } else {
+        const rel = itemEntry ? getRelatedWords(term, itemEntry) : [];
+        distractorTexts = getDistractorWords([term, ...rel], itemPos, 2).map((d) => d.def);
+      }
+      const opts = shuffleArr([
+        { t: correctTxt, ok: true },
+        ...distractorTexts.map((t) => ({ t, ok: false }))
+      ]);
+
+      const frames = isIdiom
+        ? [
+            { tag: 'SCENE 1 / 4 · ANIMATED IDIOM', title: `${itemPos} · Feel the metaphor!`, caption: 'Watch the animated visual clue and guess the real meaning.' },
+            { tag: 'SCENE 2 / 4 · WORD CLUE', title: `Phrase: ${term.split(' ').length} words`, caption: `Starts with “${term.split(' ')[0]}…” — think figuratively!` },
+            { tag: 'SCENE 3 / 4 · IN CONTEXT', title: 'Complete the sentence mentally:', caption: `“${exMasked}”` },
+            { tag: 'SCENE 4 / 4 · FULL REVEAL', title: `“${term}”`, caption: correctTxt }
+          ]
+        : [
+            { tag: 'SCENE 1 / 4 · VISUAL CLUE', title: `${itemPos.toUpperCase()} · Watch the scene!`, caption: itemDna.prefix || itemDna.suffix ? `Contains ${itemDna.prefix ? itemDna.prefix.part + ' ' : ''}${itemDna.suffix ? '…' + itemDna.suffix.part : ''}` : 'Focus on the visual scene & feel.' },
+            { tag: 'SCENE 2 / 4 · DNA & ORIGIN', title: `Core Root: “${itemDna.core.part}”`, caption: itemDna.core.meaning },
+            { tag: 'SCENE 3 / 4 · REAL CONTEXT', title: 'Complete the sentence mentally:', caption: `“${exMasked}”` },
+            { tag: 'SCENE 4 / 4 · FINAL REVEAL', title: `“${term}”`, caption: itemDna.summary || correctTxt }
+          ];
+
+      const aiBg = getBundledAiImage(term) || itemEntry?.wikiImg || AI_ZONE_IMAGES.bubbles;
+      const visualBg = isIdiom
+        ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:10px;background:radial-gradient(circle at 25% 20%,rgba(99,102,241,0.38),rgba(11,16,32,0.95));">${getIdiomVisualSVG(term, itemDef, false)}</div>`
+        : `<img id="reelBgImg" class="reel-bg-img" src="${aiBg}" alt="${escHtml(term)}" />`;
+
+      let step = 0;
+      let paused = false;
+      let answered = false;
+      const cardStartTs = Date.now();
+      const mult = Math.min(3, 1 + Math.floor(rStats.streak / 3));
+      const lvl = Math.floor(rStats.xp / 100) + 1;
+      const acc = rStats.played ? Math.round((rStats.correct / rStats.played) * 100) : 0;
+
+      body.innerHTML = `
+        <div class="reel-hud">
+          <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🎬 Endless LexiReel ${isIdiom ? '· Idiom' : '· Vocab'}</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span class="pill" style="font-size:11px;color:var(--warning);border-color:rgba(245,158,11,0.45);">🔥 ${rStats.streak} (Best ${rStats.bestStreak})</span>
+            <span class="pill" style="font-size:11px;color:var(--sky);border-color:rgba(56,189,248,0.45);">⚡ ${mult}× Combo</span>
+            <span class="pill" style="font-size:11px;color:var(--success);border-color:rgba(16,185,129,0.45);">L${lvl} · ${rStats.xp} XP · ${acc}%</span>
           </div>
-          <div style="display:flex;flex-direction:column;gap:5px;">
-            <div id="reelTitle" style="font-size:19px;font-weight:800;text-shadow:0 2px 10px rgba(0,0,0,0.65);">${escHtml(frames[0].title)}</div>
-            <div id="reelCap" style="font-size:13px;line-height:1.4;color:#e2e8f0;text-shadow:0 1px 6px rgba(0,0,0,0.75);">${escHtml(frames[0].caption)}</div>
-            <div style="height:5px;border-radius:99px;background:rgba(255,255,255,0.22);overflow:hidden;margin-top:4px;">
-              <div id="reelProgBar" style="height:100%;width:25%;background:linear-gradient(90deg,#38bdf8,#10b981);transition:width 0.35s ease;"></div>
+        </div>
+
+        <div class="reel-mode-row">
+          ${[['mixed', '∞ Mixed'], ['idioms', '∞ Idioms & Phrases'], ['vocab', '∞ Vocab'], ['current', 'Current Word']].map(([k, lbl]) =>
+            `<button class="pill reel-pool-btn" data-pool="${k}" style="font-size:11px;${reelPoolMode === k ? 'background:var(--primary);color:#fff;border-color:var(--primary);' : ''}">${lbl}</button>`
+          ).join('')}
+          <button id="reelAutoBtn" class="pill" style="font-size:11px;margin-left:auto;${reelAutoNext ? 'border-color:var(--success);color:var(--success);' : ''}">${reelAutoNext ? '🔁 Auto-Next On' : '🔁 Auto-Next Off'}</button>
+        </div>
+
+        <div class="reel-skills-grid">
+          ${renderSkillBar('Idioms', '💬', rStats.skills.idioms, '#f59e0b')}
+          ${renderSkillBar('DNA', '🧬', rStats.skills.dna, '#a855f7')}
+          ${renderSkillBar('Meaning', '📖', rStats.skills.meaning, '#38bdf8')}
+          ${renderSkillBar('Speed', '⚡', rStats.skills.speed, '#10b981')}
+        </div>
+
+        <div class="reel-stage" id="reelStageBox">
+          ${visualBg}
+          <div class="reel-overlay">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span id="reelTag" style="font-size:10px;font-weight:800;letter-spacing:0.08em;padding:3px 9px;border-radius:999px;background:rgba(99,102,241,0.82);">${frames[0].tag}</span>
+              <div style="display:flex;gap:5px;">
+                <button id="reelAudioBtn" class="pill" style="font-size:10.5px;padding:3px 8px;background:rgba(15,23,42,0.75);color:#fff;border-color:rgba(255,255,255,0.28);">🔊 Speak</button>
+                <button id="reelToggleBtn" class="pill" style="font-size:10.5px;padding:3px 8px;background:rgba(15,23,42,0.75);color:#fff;border-color:rgba(255,255,255,0.28);">⏸ Pause</button>
+                <button id="reelHintBtn" class="pill" style="font-size:10.5px;padding:3px 8px;background:rgba(15,23,42,0.75);color:#fde047;border-color:rgba(250,204,21,0.45);">💡 Hint</button>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:5px;">
+              <div id="reelTitle" style="font-size:19px;font-weight:800;text-shadow:0 2px 10px rgba(0,0,0,0.8);">${escHtml(frames[0].title)}</div>
+              <div id="reelCap" style="font-size:13px;line-height:1.4;color:#e2e8f0;text-shadow:0 1px 6px rgba(0,0,0,0.85);">${escHtml(frames[0].caption)}</div>
+              <div style="height:5px;border-radius:99px;background:rgba(255,255,255,0.22);overflow:hidden;margin-top:4px;">
+                <div id="reelProgBar" style="height:100%;width:25%;background:linear-gradient(90deg,#38bdf8,#10b981);transition:width 0.35s ease;"></div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-      <div style="font-size:14px;font-weight:600;">Guess the meaning of <strong>“${escHtml(w)}”</strong> before the reel finishes:</div>
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        ${opts.map((o) => `<button class="btn game-opt" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;">${escHtml(o.t)}</button>`).join('')}
-      </div>
-      <div id="gameFb" class="hidden" style="font-size:13px;font-weight:700;"></div>`;
 
-    const paintFrame = () => {
-      const f = frames[step];
-      if (!$('reelTag')) return;
-      $('reelTag').textContent = f.tag;
-      $('reelTitle').textContent = f.title;
-      $('reelCap').textContent = f.caption;
-      $('reelProgBar').style.width = `${((step + 1) / frames.length) * 100}%`;
-    };
-    const startLoop = () => {
-      if (reelTimer) clearInterval(reelTimer);
-      reelTimer = setInterval(() => {
-        if (paused) return;
-        step = (step + 1) % frames.length;
+        <div id="reelHintBox" class="subcard hidden" style="padding:8px 12px;font-size:12px;border-color:rgba(245,158,11,0.45);color:var(--warning);"></div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="font-size:14px;font-weight:600;">Guess the meaning of <strong>“${escHtml(term)}”</strong> <span style="font-size:11px;color:var(--muted);">(${escHtml(itemPos)})</span>:</div>
+          <span style="font-size:11px;color:var(--muted);">Keys: <code>1–3</code> · <code>Space</code> · <code>→</code></span>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${opts.map((o, idx) => `<button class="btn reel-opt" data-idx="${idx}" data-ok="${o.ok ? '1' : '0'}" style="justify-content:flex-start;text-align:left;padding:11px 14px;"><span style="opacity:0.6;font-size:11px;margin-right:6px;">[${idx + 1}]</span> ${escHtml(o.t)}</button>`).join('')}
+        </div>
+
+        <div id="reelFbBox" class="hidden"></div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button id="reelSaveBtn" class="btn" style="font-size:12px;">📖 Save to Book Marks</button>
+            <button id="reelOpenPulseBtn" class="btn" style="font-size:12px;">🔍 Full Entry</button>
+          </div>
+          <button id="reelNextBtn" class="btn btn-primary" style="font-size:13px;">Next Reel →</button>
+        </div>
+      `;
+
+      const paintFrame = () => {
+        const f = frames[step];
+        if (!$('reelTag')) return;
+        $('reelTag').textContent = f.tag;
+        $('reelTitle').textContent = f.title;
+        $('reelCap').textContent = f.caption;
+        $('reelProgBar').style.width = `${((step + 1) / frames.length) * 100}%`;
+      };
+      const startLoop = () => {
+        if (reelTimer) clearInterval(reelTimer);
+        reelTimer = setInterval(() => {
+          if (paused) return;
+          step = (step + 1) % frames.length;
+          paintFrame();
+        }, 2500);
+      };
+      startLoop();
+
+      body.querySelectorAll('.reel-pool-btn').forEach((b) => {
+        b.onclick = () => {
+          SFX.click();
+          reelPoolMode = b.dataset.pool;
+          renderReelCard();
+        };
+      });
+
+      $('reelAutoBtn').onclick = () => {
+        SFX.click();
+        reelAutoNext = !reelAutoNext;
+        $('reelAutoBtn').textContent = reelAutoNext ? '🔁 Auto-Next On' : '🔁 Auto-Next Off';
+        $('reelAutoBtn').style.borderColor = reelAutoNext ? 'var(--success)' : '';
+        $('reelAutoBtn').style.color = reelAutoNext ? 'var(--success)' : '';
+      };
+
+      $('reelAudioBtn').onclick = () => speakWord(`${term}. ${itemEx}`, 'en-US');
+      $('reelToggleBtn').onclick = () => {
+        paused = !paused;
+        $('reelToggleBtn').textContent = paused ? '▶ Play' : '⏸ Pause';
+        $('reelBgImg')?.classList.toggle('paused', paused);
+      };
+      $('reelHintBtn').onclick = () => {
+        SFX.click();
+        const hb = $('reelHintBox');
+        if (!hb) return;
+        hb.classList.remove('hidden');
+        hb.innerHTML = isIdiom
+          ? `💡 <strong>Context Clue:</strong> “${escHtml(exMasked)}”`
+          : `💡 <strong>Word DNA Clue:</strong> Root <code>${escHtml(itemDna.core.part)}</code> (${escHtml(itemDna.core.meaning)})${itemEntry?.s?.[0] ? ` · Similar to <em>${escHtml(itemEntry.s[0])}</em>` : ''}`;
+      };
+      $('reelSaveBtn').onclick = async () => {
+        SFX.success();
+        const rec = (await db.get('notes', term)) || { w: term, items: [] };
+        rec.items.unshift({ text: `${itemDef} — “${itemEx}”`, source: 'Endless LexiReel' });
+        await db.put('notes', rec);
+        $('reelSaveBtn').textContent = '✓ Saved!';
+      };
+      $('reelOpenPulseBtn').onclick = () => { switchTab('pulse'); lookupWord(term, true); };
+      $('reelNextBtn').onclick = () => { SFX.click(); renderReelCard(); };
+
+      const handlePick = (btn) => {
+        if (answered) return;
+        answered = true;
+        step = 3;
         paintFrame();
-      }, 2600);
+        if (reelTimer) { clearInterval(reelTimer); reelTimer = null; }
+
+        const elapsedSec = (Date.now() - cardStartTs) / 1000;
+        const ok = btn.dataset.ok === '1';
+        rStats.played += 1;
+
+        body.querySelectorAll('.reel-opt').forEach((b) => {
+          b.disabled = true;
+          if (b.dataset.ok === '1') {
+            b.style.borderColor = 'var(--success)';
+            b.style.background = 'rgba(16,185,129,0.22)';
+          } else if (b === btn && !ok) {
+            b.style.borderColor = 'var(--error)';
+            b.style.background = 'rgba(244,63,94,0.22)';
+          }
+        });
+
+        let xpGain = 0;
+        let praise = '';
+        if (ok) {
+          rStats.correct += 1;
+          rStats.streak += 1;
+          if (rStats.streak > rStats.bestStreak) rStats.bestStreak = rStats.streak;
+          const speedBonus = elapsedSec <= 6 ? 8 : 0;
+          const comboMult = Math.min(3, 1 + Math.floor((rStats.streak - 1) / 3));
+          xpGain = (15 + speedBonus) * comboMult;
+          rStats.xp += xpGain;
+          gameScore += xpGain;
+          if ($('arenaScorePill')) $('arenaScorePill').textContent = `✨ Score: ${gameScore}`;
+          if (isIdiom) rStats.skills.idioms += 18;
+          if (itemDna.prefix || itemDna.suffix) rStats.skills.dna += 15;
+          rStats.skills.meaning += 15;
+          if (speedBonus) rStats.skills.speed += 20;
+          praise = rStats.streak >= 5 ? '🔥 Unstoppable streak!' : speedBonus ? '⚡ Lightning fast recall!' : '✨ Nailed it!';
+          SFX.success();
+          const pop = document.createElement('div');
+          pop.className = 'reel-xp-pop';
+          pop.textContent = `+${xpGain} XP${comboMult > 1 ? ` (${comboMult}×)` : ''}`;
+          $('reelStageBox')?.appendChild(pop);
+        } else {
+          rStats.streak = 0;
+          praise = 'Good try — locked into memory for next time!';
+          SFX.error();
+        }
+        saveReelStats();
+
+        const fb = $('reelFbBox');
+        if (fb) {
+          fb.className = `reel-fb-card animate-in ${ok ? 'ok' : 'bad'}`;
+          fb.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+              <strong style="color:${ok ? 'var(--success)' : 'var(--error)'};">${ok ? praise : '✕ Not quite — ' + praise}</strong>
+              ${ok ? `<span class="pill" style="font-size:11px;color:var(--warning);">+${xpGain} XP · 🔥 ${rStats.streak}</span>` : ''}
+            </div>
+            <div><strong>${escHtml(term)}</strong>: ${escHtml(itemDef)}</div>
+            <div style="font-style:italic;color:var(--muted);">“${escHtml(itemEx)}”</div>
+            ${!isIdiom && itemEntry?.s?.length ? `<div style="font-size:12px;"><strong style="color:var(--success);">Synonyms:</strong> ${escHtml(itemEntry.s.slice(0, 5).join(', '))}</div>` : ''}
+          `;
+        }
+
+        if (reelAutoNext && reelPoolMode !== 'current') {
+          reelAutoTimer = setTimeout(() => {
+            if (currentTab === 'arena' && currentGameMode === 'reel') renderReelCard();
+          }, 1900);
+        }
+      };
+
+      body.querySelectorAll('.reel-opt').forEach((b) => {
+        b.onclick = () => handlePick(b);
+      });
+
+      if (reelKeyHandler) document.removeEventListener('keydown', reelKeyHandler);
+      reelKeyHandler = (e) => {
+        if (currentTab !== 'arena' || currentGameMode !== 'reel') return;
+        if (e.target.closest('input, textarea, select')) return;
+        if (e.key === '1' || e.key === '2' || e.key === '3') {
+          const btn = body.querySelector(`.reel-opt[data-idx="${Number(e.key) - 1}"]`);
+          if (btn) handlePick(btn);
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          $('reelToggleBtn')?.click();
+        } else if ((e.key === 'ArrowRight' || e.key === 'Enter') && answered) {
+          e.preventDefault();
+          renderReelCard();
+        }
+      };
+      document.addEventListener('keydown', reelKeyHandler);
     };
-    startLoop();
-    $('reelAudioBtn').onclick = () => speakWord(w, 'en-US');
-    $('reelToggleBtn').onclick = () => {
-      paused = !paused;
-      $('reelToggleBtn').textContent = paused ? '▶ Play' : '⏸ Pause';
-      $('reelBgImg').classList.toggle('paused', paused);
-    };
-    $('reelRestartBtn').onclick = () => {
-      step = 0; paused = false;
-      $('reelToggleBtn').textContent = '⏸ Pause';
-      $('reelBgImg').classList.remove('paused');
-      paintFrame();
-    };
-    wireGameOptHandlers(body, w, 20, () => {
-      step = 3;
-      paintFrame();
-      if (reelTimer) { clearInterval(reelTimer); reelTimer = null; }
-    });
+
+    renderReelCard();
     return;
   }
 
@@ -2653,6 +3249,7 @@ async function refreshVaultStats() {
   $('vaultMasteredCount').textContent = hist.filter((h) => h.mastered).length;
   $('vaultHistoryCount').textContent = hist.length;
   $('vaultCountBadge').textContent = `(${hist.length})`;
+  if ($('vaultEnrichedCount')) $('vaultEnrichedCount').textContent = enrichedCount.toLocaleString();
 
   hist.sort((a, b) => b.count - a.count || b.ts - a.ts);
   $('recentStrip').innerHTML = hist.slice(0, 3).map((h) =>
