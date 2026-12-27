@@ -1,0 +1,1313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>LEXISPARK — English Language Arcade</title>
+    <style>
+        /* =====================================================================
+           ZERO-DEPENDENCY SYSTEM FONT STACK & NEON-GLASSMORPHIC THEME
+        ===================================================================== */
+        :root {
+            --bg-deep: #070615;
+            --bg-card: rgba(19, 15, 46, 0.72);
+            --bg-card-hover: rgba(29, 23, 68, 0.85);
+            --border: rgba(255, 255, 255, 0.13);
+            --border-strong: rgba(255, 255, 255, 0.28);
+            --text: #f8fafc;
+            --text-muted: rgba(248, 250, 252, 0.65);
+            --text-dim: rgba(248, 250, 252, 0.42);
+            --cyan: #22d3ee;
+            --coral: #fb7185;
+            --gold: #fbbf24;
+            --emerald: #34d399;
+            --violet: #a78bfa;
+            --radius-sm: 12px;
+            --radius-md: 18px;
+            --radius-lg: 24px;
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            --font-display: 'Space Grotesk', 'Segoe UI', Roboto, -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            min-height: 100vh;
+            width: 100%;
+            overflow-x: hidden;
+            background: radial-gradient(circle at 18% 15%, #1d144d 0%, #0b0822 48%, #050410 100%);
+            color: var(--text);
+            font-family: var(--font-sans);
+            line-height: 1.5;
+        }
+
+        /* Ambient Orbs & Subtle Grid */
+        .bg-grid {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+            background-size: 42px 42px;
+        }
+        .orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(90px);
+            opacity: 0.32;
+            pointer-events: none;
+            z-index: 0;
+            animation: floatOrb 18s ease-in-out infinite alternate;
+        }
+        .orb-1 { width: 360px; height: 360px; background: #06b6d4; top: -90px; left: -70px; }
+        .orb-2 { width: 420px; height: 420px; background: #f43f5e; bottom: -110px; right: -80px; animation-duration: 24s; }
+        .orb-3 { width: 300px; height: 300px; background: #8b5cf6; top: 45%; left: 42%; opacity: 0.2; animation-duration: 16s; }
+        @keyframes floatOrb {
+            0% { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(35px, -30px) scale(1.1); }
+        }
+
+        #particle-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 80;
+        }
+
+        /* Layout */
+        .app-shell {
+            position: relative;
+            z-index: 10;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1060px;
+            margin: 0 auto;
+            padding: 0 16px;
+        }
+
+        /* Glass Surfaces */
+        .glass {
+            background: var(--bg-card);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid var(--border);
+            box-shadow: 0 16px 44px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        .gradient-text {
+            background: linear-gradient(135deg, var(--cyan), var(--violet), var(--coral));
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        /* Top Header */
+        header.top-bar {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            padding: 12px 16px 6px;
+        }
+        .top-bar-inner {
+            max-width: 1060px;
+            margin: 0 auto;
+            border-radius: 20px;
+            padding: 10px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .brand-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            user-select: none;
+        }
+        .brand-logo {
+            width: 36px;
+            height: 36px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            background: linear-gradient(135deg, #22d3ee, #8b5cf6, #fb7185);
+            box-shadow: 0 4px 16px rgba(34, 211, 238, 0.35);
+        }
+        .brand-title {
+            font-family: var(--font-display);
+            font-weight: 800;
+            font-size: 16px;
+            letter-spacing: 0.04em;
+            line-height: 1.1;
+        }
+        .brand-sub {
+            font-size: 10px;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            color: var(--text-dim);
+            font-weight: 700;
+        }
+
+        /* XP Bar */
+        .xp-section {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex: 1;
+            min-width: 160px;
+            max-width: 260px;
+        }
+        .level-pill {
+            width: 36px;
+            height: 36px;
+            border-radius: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--font-display);
+            font-weight: 800;
+            font-size: 13px;
+            color: var(--gold);
+            background: rgba(251, 191, 36, 0.16);
+            border: 1px solid rgba(251, 191, 36, 0.4);
+            flex-shrink: 0;
+        }
+        .xp-track-wrap { flex: 1; }
+        .xp-meta {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+        }
+        .xp-track {
+            width: 100%;
+            height: 8px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+        }
+        .xp-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--cyan), var(--violet), var(--coral));
+            transition: width 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        /* Header Controls */
+        .hud-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .stat-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 6px 11px;
+            border-radius: 12px;
+            font-family: var(--font-display);
+            font-weight: 700;
+            font-size: 13px;
+            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, 0.06);
+        }
+        .stat-pill.streak { color: #fda4af; border-color: rgba(251, 113, 133, 0.35); background: rgba(251, 113, 133, 0.14); }
+        .stat-pill.score { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.14); }
+
+        /* Buttons */
+        button {
+            font-family: inherit;
+            color: inherit;
+            cursor: pointer;
+            border: none;
+            background: none;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 12px;
+            font-size: 13px;
+            font-weight: 700;
+            background: rgba(255, 255, 255, 0.09);
+            border: 1px solid var(--border);
+            transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.15s ease, border-color 0.15s ease;
+        }
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px) scale(1.02);
+            background: rgba(255, 255, 255, 0.16);
+            border-color: var(--border-strong);
+        }
+        .btn:active:not(:disabled) { transform: translateY(1px) scale(0.97); }
+        .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--cyan), var(--emerald));
+            color: #06121c;
+            border-color: transparent;
+            box-shadow: 0 6px 22px rgba(34, 211, 238, 0.28);
+        }
+        .btn-primary:hover:not(:disabled) {
+            background: linear-gradient(135deg, #67e8f9, #6ee7b7);
+            box-shadow: 0 8px 28px rgba(34, 211, 238, 0.42);
+        }
+        .btn-vault {
+            background: rgba(167, 139, 250, 0.18);
+            border-color: rgba(167, 139, 250, 0.42);
+            color: #ddd6fe;
+            position: relative;
+        }
+        .btn-cyan {
+            background: rgba(34, 211, 238, 0.18);
+            border-color: rgba(34, 211, 238, 0.45);
+            color: #a5f3fc;
+        }
+        .btn-icon {
+            width: 36px;
+            height: 36px;
+            padding: 0;
+            border-radius: 12px;
+            font-size: 16px;
+        }
+        .btn-toggle-off {
+            opacity: 0.55;
+            background: rgba(255, 255, 255, 0.05);
+            border-color: var(--border);
+            color: var(--text-muted);
+        }
+
+        .badge-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 19px;
+            height: 19px;
+            padding: 0 5px;
+            border-radius: 999px;
+            background: #f43f5e;
+            color: #fff;
+            font-size: 10px;
+            font-weight: 800;
+        }
+
+        /* Main Area */
+        main#app-root {
+            flex: 1;
+            width: 100%;
+            max-width: 1060px;
+            margin: 0 auto;
+            padding: 20px 16px 40px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Hero Banner */
+        .hero {
+            border-radius: var(--radius-lg);
+            padding: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+        }
+        .hero-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--cyan);
+            background: rgba(34, 211, 238, 0.12);
+            border: 1px solid rgba(34, 211, 238, 0.3);
+            margin-bottom: 12px;
+        }
+        .hero h1 {
+            font-family: var(--font-display);
+            font-size: clamp(26px, 4vw, 38px);
+            font-weight: 800;
+            line-height: 1.12;
+            margin-bottom: 8px;
+        }
+        .hero p {
+            color: var(--text-muted);
+            font-size: 15px;
+            max-width: 560px;
+        }
+        .hero-stats {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            min-width: 155px;
+        }
+        .mini-stat {
+            border-radius: 16px;
+            padding: 12px 16px;
+            text-align: center;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+        }
+        .mini-stat-label {
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--text-dim);
+        }
+        .mini-stat-val {
+            font-family: var(--font-display);
+            font-size: 24px;
+            font-weight: 800;
+            color: var(--coral);
+        }
+
+        /* Arcade Grid */
+        .games-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 18px;
+        }
+        .game-card {
+            border-radius: var(--radius-lg);
+            padding: 22px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            cursor: pointer;
+            transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .game-card:hover {
+            transform: translateY(-5px) scale(1.015);
+            border-color: var(--border-strong);
+            background: var(--bg-card-hover);
+            box-shadow: 0 22px 48px rgba(0, 0, 0, 0.5), 0 0 26px var(--glow, rgba(34, 211, 238, 0.22));
+        }
+        .card-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+        .card-icon {
+            width: 50px;
+            height: 50px;
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+        }
+        .tag-pill {
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, 0.07);
+        }
+        .game-card h2 {
+            font-family: var(--font-display);
+            font-size: 20px;
+            font-weight: 800;
+            margin-bottom: 6px;
+        }
+        .game-card p {
+            color: var(--text-muted);
+            font-size: 13.5px;
+            margin-bottom: 18px;
+        }
+        .card-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--text-dim);
+        }
+        .card-footer .best-val { color: var(--gold); font-family: var(--font-display); }
+        .card-footer .play-link { color: var(--cyan); }
+
+        /* Game Stage */
+        .stage {
+            max-width: 720px;
+            width: 100%;
+            margin: auto;
+            border-radius: var(--radius-lg);
+            padding: 28px;
+            text-align: center;
+        }
+        .stage-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+        .badge-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .review-badge {
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            background: rgba(251, 191, 36, 0.22);
+            border: 1px solid rgba(251, 191, 36, 0.6);
+            color: #fde68a;
+            animation: pulseBadge 1.4s ease-in-out infinite;
+        }
+        @keyframes pulseBadge {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.06); opacity: 0.82; }
+        }
+        .prompt-big {
+            font-family: var(--font-display);
+            font-size: clamp(24px, 4.5vw, 38px);
+            font-weight: 800;
+            margin: 14px 0 8px;
+            letter-spacing: -0.01em;
+        }
+        .prompt-sub {
+            color: var(--text-muted);
+            font-size: 14px;
+            margin-bottom: 22px;
+        }
+
+        /* Options Grid */
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+        .options-grid.cols-2 {
+            grid-template-columns: repeat(2, 1fr);
+        }
+        .option-btn {
+            padding: 15px 18px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid var(--border);
+            font-size: 15px;
+            font-weight: 600;
+            text-align: left;
+            transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease;
+        }
+        .option-btn.centered {
+            text-align: center;
+            font-family: var(--font-display);
+            font-size: 18px;
+            font-weight: 700;
+        }
+        .option-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            background: rgba(255, 255, 255, 0.14);
+            border-color: var(--border-strong);
+        }
+        .option-btn.correct {
+            background: rgba(52, 211, 153, 0.28);
+            border-color: var(--emerald);
+            color: #d1fae5;
+        }
+        .option-btn.wrong {
+            background: rgba(251, 113, 133, 0.26);
+            border-color: var(--coral);
+            color: #ffe4e6;
+            opacity: 0.72;
+        }
+
+        /* Feedback Card */
+        .feedback-card {
+            margin-top: 20px;
+            padding: 18px;
+            border-radius: 18px;
+            background: rgba(52, 211, 153, 0.12);
+            border: 1px solid rgba(52, 211, 153, 0.35);
+            text-align: left;
+        }
+        .feedback-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 6px;
+        }
+        .feedback-label {
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--emerald);
+        }
+        .feedback-example {
+            font-size: 15px;
+            font-style: italic;
+            color: rgba(255, 255, 255, 0.94);
+            margin-bottom: 14px;
+        }
+        .feedback-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        /* Phrasal Forge Core & Orbs */
+        .forge-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            margin: 18px 0 26px;
+            flex-wrap: wrap;
+        }
+        .verb-core {
+            padding: 16px 28px;
+            border-radius: 18px;
+            font-family: var(--font-display);
+            font-size: 28px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            background: linear-gradient(135deg, rgba(34, 211, 238, 0.25), rgba(167, 139, 250, 0.25));
+            border: 1px solid rgba(34, 211, 238, 0.6);
+            box-shadow: 0 0 28px rgba(34, 211, 238, 0.28);
+        }
+        .particle-slot {
+            min-width: 120px;
+            padding: 16px 22px;
+            border-radius: 18px;
+            font-family: var(--font-display);
+            font-size: 24px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            border: 2px dashed rgba(255, 255, 255, 0.28);
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-dim);
+        }
+        .particle-slot.filled {
+            border-style: solid;
+            border-color: var(--emerald);
+            background: rgba(52, 211, 153, 0.2);
+            color: #d1fae5;
+        }
+        .particle-slot.wrong {
+            border-style: solid;
+            border-color: var(--coral);
+            background: rgba(251, 113, 133, 0.2);
+            color: #ffe4e6;
+        }
+        .plus-glyph {
+            font-family: var(--font-display);
+            font-size: 24px;
+            font-weight: 800;
+            color: var(--text-dim);
+        }
+        .orb-choices {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+        }
+        .particle-orb {
+            padding: 12px 22px;
+            border-radius: 999px;
+            font-family: var(--font-display);
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: 0.06em;
+            background: rgba(167, 139, 250, 0.18);
+            border: 1px solid rgba(167, 139, 250, 0.5);
+            color: #ede9fe;
+            transition: transform 0.15s ease, background 0.15s ease;
+        }
+        .particle-orb:hover:not(:disabled) {
+            transform: translateY(-3px) scale(1.05);
+            background: rgba(167, 139, 250, 0.32);
+        }
+        .particle-orb.correct { background: rgba(52, 211, 153, 0.32); border-color: var(--emerald); }
+        .particle-orb.wrong { background: rgba(251, 113, 133, 0.3); border-color: var(--coral); opacity: 0.7; }
+
+        /* Timer & Progress */
+        .timer-bar {
+            width: 100%;
+            height: 7px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.1);
+            overflow: hidden;
+            margin-bottom: 16px;
+        }
+        .timer-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, var(--emerald), var(--gold), var(--coral));
+            transition: width 0.2s linear;
+        }
+
+        /* Vault Drawer / Modal */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 90;
+            background: rgba(5, 4, 16, 0.72);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .modal-backdrop.hidden { display: none; }
+        .modal-box {
+            width: 100%;
+            max-width: 580px;
+            max-height: 82vh;
+            overflow-y: auto;
+            border-radius: var(--radius-lg);
+            padding: 24px;
+        }
+        .vault-item {
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+        .vault-item strong { color: var(--cyan); font-family: var(--font-display); }
+        .vault-item small { color: var(--text-muted); display: block; margin-top: 2px; }
+
+        /* Results Screen */
+        .results-score {
+            font-family: var(--font-display);
+            font-size: 56px;
+            font-weight: 800;
+            line-height: 1;
+            margin: 10px 0 4px;
+        }
+
+        @media (max-width: 600px) {
+            .options-grid.cols-2 { grid-template-columns: 1fr; }
+            .hero { padding: 20px; }
+            .stage { padding: 20px 16px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-grid"></div>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <canvas id="particle-canvas"></canvas>
+
+    <div class="app-shell">
+        <header class="top-bar">
+            <div class="top-bar-inner glass">
+                <div class="brand-group" id="home-btn" title="Back to Arcade Hub">
+                    <div class="brand-logo">⚡</div>
+                    <div>
+                        <div class="brand-title gradient-text">LEXISPARK</div>
+                        <div class="brand-sub">Language Arcade</div>
+                    </div>
+                </div>
+
+                <div class="xp-section">
+                    <div class="level-pill" id="level-pill">L1</div>
+                    <div class="xp-track-wrap">
+                        <div class="xp-meta">
+                            <span>XP Progress</span>
+                            <span id="xp-text">0 / 100</span>
+                        </div>
+                        <div class="xp-track"><div class="xp-fill" id="xp-fill"></div></div>
+                    </div>
+                </div>
+
+                <div class="hud-controls">
+                    <div class="stat-pill streak" id="streak-pill">🔥 0</div>
+                    <div class="stat-pill score" id="score-pill">✨ 0</div>
+                    <button class="btn btn-vault" id="vault-btn">Vault <span class="badge-count" id="vault-count">0</span></button>
+                    <button class="btn btn-icon" id="sound-btn" title="Toggle Sound">🔊</button>
+                </div>
+            </div>
+        </header>
+
+        <main id="app-root"></main>
+    </div>
+
+    <div class="modal-backdrop hidden" id="vault-modal">
+        <div class="modal-box glass">
+            <div class="stage-header">
+                <h2 style="font-family:var(--font-display);font-size:20px;">Review Vault</h2>
+                <div style="display:flex;gap:8px;">
+                    <button class="btn btn-cyan" id="vault-clear-btn">Clear</button>
+                    <button class="btn" id="vault-close-btn">✕ Close</button>
+                </div>
+            </div>
+            <p class="prompt-sub" style="text-align:left;margin-bottom:14px;">Missed prompts are saved here so you can review and master them quickly.</p>
+            <div id="vault-list"></div>
+        </div>
+    </div>
+
+    <script>
+    (() => {
+        const STORE_KEY = 'lexispark_arcade_state_v1';
+        const defaultState = {
+            xp: 0,
+            totalScore: 0,
+            streak: 0,
+            bestStreak: 0,
+            sound: true,
+            best: {},
+            vault: []
+        };
+
+        let state = { ...defaultState };
+        try {
+            const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+            state = { ...defaultState, ...saved, best: { ...(saved.best || {}) }, vault: Array.isArray(saved.vault) ? saved.vault : [] };
+        } catch {}
+
+        const saveState = () => {
+            try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {}
+        };
+
+        // Lightweight Web Audio SFX
+        let audioCtx = null;
+        function playTone(freq, dur = 0.12, type = 'sine', vol = 0.08) {
+            if (!state.sound) return;
+            try {
+                audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + dur);
+            } catch {}
+        }
+        const sfxOk = () => { playTone(523, 0.09, 'triangle'); setTimeout(() => playTone(659, 0.14, 'triangle'), 70); };
+        const sfxBad = () => { playTone(210, 0.18, 'sawtooth', 0.05); };
+
+        // Particle burst effect
+        const canvas = document.getElementById('particle-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function burst(color = '#22d3ee', count = 22) {
+            const cx = canvas.width / 2;
+            const cy = canvas.height * 0.35;
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 2.5 + Math.random() * 5.5;
+                particles.push({
+                    x: cx, y: cy,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 2,
+                    life: 1,
+                    r: 2.5 + Math.random() * 4,
+                    color
+                });
+            }
+        }
+        function tickParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            particles = particles.filter((p) => p.life > 0.02);
+            for (const p of particles) {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.16;
+                p.life -= 0.025;
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+            requestAnimationFrame(tickParticles);
+        }
+        requestAnimationFrame(tickParticles);
+
+        // Curated Game Banks
+        const PHRASAL_BANK = [
+            { verb: 'GET', particle: 'OVER', options: ['OVER', 'INTO', 'BY', 'OFF'], meaning: 'Recover from an illness, setback, or disappointment', example: 'She finally got over the flu after resting all weekend.' },
+            { verb: 'LOOK', particle: 'UP', options: ['UP', 'DOWN', 'OFF', 'AWAY'], meaning: 'Search for information in a dictionary or online', example: 'If you do not know a word, look it up in LexiSpark.' },
+            { verb: 'PUT', particle: 'OFF', options: ['OFF', 'UP', 'OUT', 'IN'], meaning: 'Postpone or delay something until later', example: 'Please do not put off practicing until the last minute.' },
+            { verb: 'FIGURE', particle: 'OUT', options: ['OUT', 'UP', 'IN', 'OVER'], meaning: 'Understand or solve a tricky problem', example: 'We quickly figured out why the API request timed out.' },
+            { verb: 'RUN', particle: 'INTO', options: ['INTO', 'OVER', 'OFF', 'UP'], meaning: 'Meet someone unexpectedly or encounter a problem', example: 'I ran into my former teacher at the bookstore.' },
+            { verb: 'GIVE', particle: 'UP', options: ['UP', 'OUT', 'IN', 'OFF'], meaning: 'Stop trying; quit a habit or effort', example: 'Consistent learners never give up when grammar feels hard.' },
+            { verb: 'CARRY', particle: 'ON', options: ['ON', 'OFF', 'OUT', 'OVER'], meaning: 'Continue doing something despite difficulty', example: 'Take a short break, then carry on with your reading.' },
+            { verb: 'COME', particle: 'ACROSS', options: ['ACROSS', 'DOWN', 'OUT', 'BACK'], meaning: 'Find something or someone by chance', example: 'I came across a brilliant idiom in that novel.' },
+            { verb: 'BREAK', particle: 'DOWN', options: ['DOWN', 'IN', 'OUT', 'AWAY'], meaning: 'Stop working properly, or divide into simpler parts', example: 'Let us break down this long word into its prefix and root.' },
+            { verb: 'SET', particle: 'UP', options: ['UP', 'OFF', 'BACK', 'DOWN'], meaning: 'Arrange, configure, or establish something', example: 'She set up a daily 10-minute vocabulary routine.' }
+        ];
+
+        const VOCAB_BANK = [
+            { word: 'RESILIENT', def: 'Able to recover quickly from difficulties or setbacks', syns: ['tough', 'adaptable', 'flexible'], ants: ['fragile', 'brittle'], ex: 'Resilient learners treat mistakes as stepping stones.' },
+            { word: 'PROTOTYPE', def: 'An early sample or working model built to test an idea', syns: ['model', 'draft', 'blueprint'], ants: ['final', 'replica'], ex: 'The team tested a clickable prototype with students.' },
+            { word: 'CONCISE', def: 'Giving a lot of information clearly in very few words', syns: ['brief', 'succinct', 'terse'], ants: ['wordy', 'rambling'], ex: 'Write a concise summary in two clear sentences.' },
+            { word: 'AMBIGUOUS', def: 'Open to more than one interpretation; unclear', syns: ['vague', 'uncertain', 'equivocal'], ants: ['clear', 'explicit'], ex: 'The rule was ambiguous, so everyone read it differently.' },
+            { word: 'PRAGMATIC', def: 'Dealing with things sensibly and practically', syns: ['practical', 'realistic', 'sensible'], ants: ['idealistic', 'impractical'], ex: 'She took a pragmatic approach to learning daily English.' },
+            { word: 'ELOQUENT', def: 'Fluent and persuasive in speaking or writing', syns: ['articulate', 'expressive', 'fluent'], ants: ['inarticulate', 'halting'], ex: 'He delivered an eloquent speech on lifelong learning.' },
+            { word: 'EPHEMERAL', def: 'Lasting for a very short time', syns: ['brief', 'fleeting', 'transient'], ants: ['permanent', 'lasting'], ex: 'Viral trends are often bright yet ephemeral.' },
+            { word: 'METICULOUS', def: 'Showing great attention to detail; very careful', syns: ['thorough', 'precise', 'careful'], ants: ['careless', 'sloppy'], ex: 'Her meticulous notes made revising effortless.' },
+            { word: 'CANDID', def: 'Truthful and straightforward; frank', syns: ['honest', 'frank', 'direct'], ants: ['evasive', 'guarded'], ex: 'I appreciate your candid feedback on my writing.' },
+            { word: 'UBIQUITOUS', def: 'Present, appearing, or found everywhere', syns: ['widespread', 'omnipresent', 'pervasive'], ants: ['rare', 'scarce'], ex: 'Smartphones have become ubiquitous across the globe.' }
+        ];
+
+        const GRAMMAR_BANK = [
+            { q: 'I am very _____ to learn English today.', options: ['excited', 'exciting', 'excite', 'excites'], answer: 'excited', explain: 'Use -ed ("excited") to describe how a person feels; -ing ("exciting") describes the thing causing the feeling.' },
+            { q: 'She has been living here _____ 2022.', options: ['since', 'for', 'from', 'during'], answer: 'since', explain: 'Use "since" with a starting point in time (2022), and "for" with a duration (four years).' },
+            { q: 'If I _____ more time, I would read every night.', options: ['had', 'have', 'will have', 'am having'], answer: 'had', explain: 'Second conditional uses past simple ("had") in the if-clause + "would + base verb" for imaginary situations.' },
+            { q: 'Neither the teacher nor the students _____ late.', options: ['were', 'was', 'is', 'be'], answer: 'were', explain: 'With "neither…nor", the verb agrees with the closer subject ("students" → "were").' },
+            { q: 'He apologized _____ arriving ten minutes late.', options: ['for', 'about', 'to', 'of'], answer: 'for', explain: 'We always say "apologize for + noun/-ing" (and "apologize to + person").' },
+            { q: 'The news _____ surprisingly good this morning.', options: ['is', 'are', 'were', 'have'], answer: 'is', explain: '"News" is an uncountable singular noun, so it takes a singular verb ("is").' },
+            { q: 'Could you tell me where _____?', options: ['the station is', 'is the station', 'does the station', 'station is'], answer: 'the station is', explain: 'Indirect questions keep normal statement word order (subject before verb).' },
+            { q: 'I look forward to _____ your reply soon.', options: ['hearing', 'hear', 'heard', 'hears'], answer: 'hearing', explain: 'In "look forward to", "to" is a preposition, so follow it with a gerund (-ing).' }
+        ];
+
+        const GAMES = [
+            {
+                id: 'phrasal',
+                title: 'Phrasal Forge',
+                icon: '⚗️',
+                tag: 'Core',
+                glow: 'rgba(34, 211, 238, 0.35)',
+                iconBg: 'linear-gradient(135deg, #06b6d4, #6366f1)',
+                desc: 'Fuse base verbs with the right particle orb to forge natural English phrasal verbs.'
+            },
+            {
+                id: 'vocab',
+                title: 'Definition Blitz',
+                icon: '⚡',
+                tag: 'Speed',
+                glow: 'rgba(52, 211, 153, 0.35)',
+                iconBg: 'linear-gradient(135deg, #10b981, #22d3ee)',
+                desc: 'Beat the clock and lock in precise meanings for high-impact vocabulary.'
+            },
+            {
+                id: 'synant',
+                title: 'Synonym & Antonym Clash',
+                icon: '🎯',
+                tag: 'Precision',
+                glow: 'rgba(251, 113, 133, 0.35)',
+                iconBg: 'linear-gradient(135deg, #f43f5e, #a855f7)',
+                desc: 'Switch between closest matches and strict opposites without losing your streak.'
+            },
+            {
+                id: 'grammar',
+                title: 'Grammar Lab',
+                icon: '🛠️',
+                tag: 'Fluency',
+                glow: 'rgba(251, 191, 36, 0.35)',
+                iconBg: 'linear-gradient(135deg, #f59e0b, #fb7185)',
+                desc: 'Spot the exact natural English structure with instant plain-English explanations.'
+            }
+        ];
+
+        const root = document.getElementById('app-root');
+        let roundTimer = null;
+
+        const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
+        const clearRoundTimer = () => { if (roundTimer) { clearInterval(roundTimer); roundTimer = null; } };
+
+        function updateHUD() {
+            const level = Math.floor(state.xp / 100) + 1;
+            const inLvl = state.xp % 100;
+            document.getElementById('level-pill').textContent = `L${level}`;
+            document.getElementById('xp-text').textContent = `${inLvl} / 100`;
+            document.getElementById('xp-fill').style.width = `${inLvl}%`;
+            document.getElementById('streak-pill').textContent = `🔥 ${state.streak}`;
+            document.getElementById('score-pill').textContent = `✨ ${state.totalScore}`;
+            document.getElementById('vault-count').textContent = String(state.vault.length);
+            const sb = document.getElementById('sound-btn');
+            sb.textContent = state.sound ? '🔊' : '🔇';
+            sb.classList.toggle('btn-toggle-off', !state.sound);
+        }
+
+        function recordResult(ok, item) {
+            if (ok) {
+                state.streak += 1;
+                if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+                state.xp += 15;
+                state.totalScore += 10 + Math.min(state.streak, 5) * 2;
+                sfxOk();
+                burst('#34d399', 24);
+            } else {
+                state.streak = 0;
+                sfxBad();
+                if (item && !state.vault.some((v) => v.term === item.term)) {
+                    state.vault.unshift(item);
+                    state.vault = state.vault.slice(0, 40);
+                }
+            }
+            saveState();
+            updateHUD();
+        }
+
+        function renderHub() {
+            clearRoundTimer();
+            const cardsHtml = GAMES.map((g) => `
+                <article class="game-card glass" data-game="${g.id}" style="--glow:${g.glow};">
+                    <div>
+                        <div class="card-top">
+                            <div class="card-icon" style="background:${g.iconBg};">${g.icon}</div>
+                            <span class="tag-pill">${g.tag}</span>
+                        </div>
+                        <h2>${g.title}</h2>
+                        <p>${g.desc}</p>
+                    </div>
+                    <div class="card-footer">
+                        <span>Best: <strong class="best-val">${state.best[g.id] || 0}</strong></span>
+                        <span class="play-link">Play Now →</span>
+                    </div>
+                </article>
+            `).join('');
+
+            root.innerHTML = `
+                <section class="hero glass">
+                    <div>
+                        <div class="hero-tag">🎮 Integrated in LexiSpark Arena</div>
+                        <h1><span class="gradient-text">English Language Arcade</span></h1>
+                        <p>Fast neon challenges to lock in phrasal verbs, sharp vocabulary, synonyms, antonyms, and natural grammar. Every miss saves automatically to your Review Vault.</p>
+                    </div>
+                    <div class="hero-stats">
+                        <div class="mini-stat">
+                            <div class="mini-stat-label">Best Streak</div>
+                            <div class="mini-stat-val">${state.bestStreak}</div>
+                        </div>
+                        <div class="mini-stat">
+                            <div class="mini-stat-label">Vault Items</div>
+                            <div class="mini-stat-val" style="color:var(--violet);">${state.vault.length}</div>
+                        </div>
+                    </div>
+                </section>
+                <section class="games-grid">${cardsHtml}</section>
+            `;
+
+            root.querySelectorAll('.game-card').forEach((card) => {
+                card.onclick = () => startGame(card.dataset.game);
+            });
+        }
+
+        function startGame(gameId) {
+            clearRoundTimer();
+            const meta = GAMES.find((g) => g.id === gameId);
+            const totalRounds = 6;
+            let idx = 0;
+            let sessionScore = 0;
+            let sessionHits = 0;
+
+            let deck = [];
+            if (gameId === 'phrasal') deck = shuffle(PHRASAL_BANK).slice(0, totalRounds);
+            else if (gameId === 'vocab') deck = shuffle(VOCAB_BANK).slice(0, totalRounds);
+            else if (gameId === 'synant') deck = shuffle(VOCAB_BANK).slice(0, totalRounds).map((v, i) => ({ ...v, mode: i % 2 === 0 ? 'syn' : 'ant' }));
+            else deck = shuffle(GRAMMAR_BANK).slice(0, totalRounds);
+
+            function showResults() {
+                clearRoundTimer();
+                if (sessionScore > (state.best[gameId] || 0)) {
+                    state.best[gameId] = sessionScore;
+                    saveState();
+                    burst('#fbbf24', 36);
+                }
+                root.innerHTML = `
+                    <div class="stage glass">
+                        <div class="hero-tag" style="margin:0 auto 10px;">${meta.icon} ${meta.title}</div>
+                        <h2 style="font-family:var(--font-display);font-size:26px;">Round Complete!</h2>
+                        <div class="results-score gradient-text">${sessionScore}</div>
+                        <p class="prompt-sub">${sessionHits} / ${deck.length} correct · Personal Best: ${state.best[gameId] || 0}</p>
+                        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+                            <button class="btn btn-primary" id="replay-btn">Play Again</button>
+                            <button class="btn" id="back-hub-btn">All Arcade Games</button>
+                        </div>
+                    </div>
+                `;
+                document.getElementById('replay-btn').onclick = () => startGame(gameId);
+                document.getElementById('back-hub-btn').onclick = renderHub;
+            }
+
+            function renderRound() {
+                clearRoundTimer();
+                if (idx >= deck.length) return showResults();
+                const item = deck[idx];
+                const header = `
+                    <div class="stage-header">
+                        <button class="btn" id="exit-btn">← Hub</button>
+                        <div class="badge-row">
+                            <span class="tag-pill">${meta.icon} ${meta.title}</span>
+                            <span class="review-badge">Round ${idx + 1} / ${deck.length}</span>
+                        </div>
+                        <span class="stat-pill score" id="session-pts">Pts ${sessionScore}</span>
+                    </div>
+                `;
+
+                if (gameId === 'phrasal') {
+                    const opts = shuffle(item.options);
+                    root.innerHTML = `
+                        <div class="stage glass">
+                            ${header}
+                            <p class="prompt-sub">Which particle completes the phrasal verb meaning:</p>
+                            <h2 style="font-size:19px;margin-bottom:8px;">“${item.meaning}”</h2>
+                            <div class="forge-row">
+                                <div class="verb-core">${item.verb}</div>
+                                <span class="plus-glyph">+</span>
+                                <div class="particle-slot" id="slot-el">?</div>
+                            </div>
+                            <div class="orb-choices">
+                                ${opts.map((o) => `<button class="particle-orb" data-val="${o}">${o}</button>`).join('')}
+                            </div>
+                            <div id="fb-area"></div>
+                        </div>
+                    `;
+                    document.getElementById('exit-btn').onclick = renderHub;
+                    root.querySelectorAll('.particle-orb').forEach((btn) => {
+                        btn.onclick = () => {
+                            const val = btn.dataset.val;
+                            const ok = val === item.particle;
+                            const slot = document.getElementById('slot-el');
+                            slot.textContent = item.particle;
+                            slot.classList.add(ok ? 'filled' : 'wrong');
+                            root.querySelectorAll('.particle-orb').forEach((b) => {
+                                b.disabled = true;
+                                if (b.dataset.val === item.particle) b.classList.add('correct');
+                                else if (b === btn && !ok) b.classList.add('wrong');
+                            });
+                            if (ok) { sessionScore += 20; sessionHits += 1; }
+                            recordResult(ok, { term: `${item.verb} ${item.particle}`, detail: item.meaning, ex: item.example });
+                            showFeedback(ok, `${item.verb} ${item.particle}: ${item.meaning}`, item.example);
+                        };
+                    });
+                } else if (gameId === 'vocab') {
+                    const distractors = shuffle(VOCAB_BANK.filter((v) => v.word !== item.word)).slice(0, 3).map((v) => v.def);
+                    const opts = shuffle([item.def, ...distractors]);
+                    let timeLeft = 100;
+                    root.innerHTML = `
+                        <div class="stage glass">
+                            ${header}
+                            <div class="timer-bar"><div class="timer-fill" id="timer-fill"></div></div>
+                            <p class="prompt-sub">Select the exact definition before time runs out:</p>
+                            <div class="prompt-big gradient-text">${item.word}</div>
+                            <div class="options-grid">
+                                ${opts.map((o) => `<button class="option-btn" data-val="${o.replace(/"/g, '&quot;')}">${o}</button>`).join('')}
+                            </div>
+                            <div id="fb-area"></div>
+                        </div>
+                    `;
+                    document.getElementById('exit-btn').onclick = renderHub;
+                    let answered = false;
+                    const finish = (chosen) => {
+                        if (answered) return;
+                        answered = true;
+                        clearRoundTimer();
+                        const ok = chosen === item.def;
+                        root.querySelectorAll('.option-btn').forEach((b) => {
+                            b.disabled = true;
+                            if (b.dataset.val === item.def) b.classList.add('correct');
+                            else if (b.dataset.val === chosen && !ok) b.classList.add('wrong');
+                        });
+                        if (ok) { sessionScore += 15 + Math.round(timeLeft / 10); sessionHits += 1; }
+                        recordResult(ok, { term: item.word, detail: item.def, ex: item.ex });
+                        showFeedback(ok, `${item.word} — ${item.def}`, item.ex);
+                    };
+                    roundTimer = setInterval(() => {
+                        timeLeft -= 2;
+                        const tf = document.getElementById('timer-fill');
+                        if (tf) tf.style.width = `${Math.max(0, timeLeft)}%`;
+                        if (timeLeft <= 0) finish('');
+                    }, 200);
+                    root.querySelectorAll('.option-btn').forEach((btn) => {
+                        btn.onclick = () => finish(btn.dataset.val);
+                    });
+                } else if (gameId === 'synant') {
+                    const isSyn = item.mode === 'syn';
+                    const answer = isSyn ? item.syns[0] : item.ants[0];
+                    const pool = shuffle(VOCAB_BANK.filter((v) => v.word !== item.word))
+                        .slice(0, 3)
+                        .map((v) => (isSyn ? v.ants[0] : v.syns[0]));
+                    const opts = shuffle([answer, ...pool]);
+                    root.innerHTML = `
+                        <div class="stage glass">
+                            ${header}
+                            <div class="review-badge" style="display:inline-block;margin-bottom:8px;">${isSyn ? '🟢 Pick the Synonym (Closest)' : '🔴 Pick the Antonym (Opposite)'}</div>
+                            <div class="prompt-big">${item.word}</div>
+                            <p class="prompt-sub">${item.def}</p>
+                            <div class="options-grid cols-2">
+                                ${opts.map((o) => `<button class="option-btn centered" data-val="${o}">${o}</button>`).join('')}
+                            </div>
+                            <div id="fb-area"></div>
+                        </div>
+                    `;
+                    document.getElementById('exit-btn').onclick = renderHub;
+                    root.querySelectorAll('.option-btn').forEach((btn) => {
+                        btn.onclick = () => {
+                            const val = btn.dataset.val;
+                            const ok = val === answer;
+                            root.querySelectorAll('.option-btn').forEach((b) => {
+                                b.disabled = true;
+                                if (b.dataset.val === answer) b.classList.add('correct');
+                                else if (b === btn && !ok) b.classList.add('wrong');
+                            });
+                            if (ok) { sessionScore += 20; sessionHits += 1; }
+                            recordResult(ok, { term: `${item.word} (${isSyn ? 'syn' : 'ant'})`, detail: `Answer: ${answer}`, ex: item.ex });
+                            showFeedback(ok, `${isSyn ? 'Synonym' : 'Antonym'} of ${item.word}: ${answer}`, item.ex);
+                        };
+                    });
+                } else {
+                    const opts = shuffle(item.options);
+                    root.innerHTML = `
+                        <div class="stage glass">
+                            ${header}
+                            <p class="prompt-sub">Choose the most natural, grammatically correct option:</p>
+                            <div class="prompt-big" style="font-size:clamp(20px,3.2vw,28px);margin-bottom:22px;">${item.q}</div>
+                            <div class="options-grid cols-2">
+                                ${opts.map((o) => `<button class="option-btn centered" data-val="${o}">${o}</button>`).join('')}
+                            </div>
+                            <div id="fb-area"></div>
+                        </div>
+                    `;
+                    document.getElementById('exit-btn').onclick = renderHub;
+                    root.querySelectorAll('.option-btn').forEach((btn) => {
+                        btn.onclick = () => {
+                            const val = btn.dataset.val;
+                            const ok = val === item.answer;
+                            root.querySelectorAll('.option-btn').forEach((b) => {
+                                b.disabled = true;
+                                if (b.dataset.val === item.answer) b.classList.add('correct');
+                                else if (b === btn && !ok) b.classList.add('wrong');
+                            });
+                            if (ok) { sessionScore += 20; sessionHits += 1; }
+                            recordResult(ok, { term: item.q.replace('_____', `[${item.answer}]`), detail: item.explain, ex: '' });
+                            showFeedback(ok, `Correct answer: ${item.answer}`, item.explain);
+                        };
+                    });
+                }
+            }
+
+            function showFeedback(ok, heading, example) {
+                const ptsEl = document.getElementById('session-pts');
+                if (ptsEl) ptsEl.textContent = `Pts ${sessionScore}`;
+                const fb = document.getElementById('fb-area');
+                if (!fb) return;
+                fb.innerHTML = `
+                    <div class="feedback-card" style="${ok ? '' : 'background:rgba(251,113,133,0.12);border-color:rgba(251,113,133,0.4);'}">
+                        <div class="feedback-top">
+                            <span class="feedback-label" style="${ok ? '' : 'color:var(--coral);'}">${ok ? '✓ Nailed It!' : '✕ Saved to Review Vault'}</span>
+                        </div>
+                        <div style="font-weight:700;margin-bottom:6px;">${heading}</div>
+                        ${example ? `<div class="feedback-example">${example}</div>` : ''}
+                        <div class="feedback-actions">
+                            <button class="btn btn-primary" id="next-round-btn">${idx + 1 >= deck.length ? 'See Results →' : 'Next Round →'}</button>
+                        </div>
+                    </div>
+                `;
+                document.getElementById('next-round-btn').onclick = () => { idx += 1; renderRound(); };
+            }
+
+            renderRound();
+        }
+
+        // Vault modal handlers
+        const modal = document.getElementById('vault-modal');
+        function renderVault() {
+            const list = document.getElementById('vault-list');
+            if (!state.vault.length) {
+                list.innerHTML = '<p class="prompt-sub" style="margin:12px 0;">Your Review Vault is spotless — keep playing!</p>';
+                return;
+            }
+            list.innerHTML = state.vault.map((v, i) => `
+                <div class="vault-item">
+                    <div>
+                        <strong>${v.term}</strong>
+                        <small>${v.detail || ''}</small>
+                        ${v.ex ? `<small style="font-style:italic;color:rgba(248,250,252,0.75);">“${v.ex}”</small>` : ''}
+                    </div>
+                    <button class="btn btn-icon" data-rm="${i}" title="Remove">✕</button>
+                </div>
+            `).join('');
+            list.querySelectorAll('[data-rm]').forEach((b) => {
+                b.onclick = () => {
+                    state.vault.splice(Number(b.dataset.rm), 1);
+                    saveState();
+                    updateHUD();
+                    renderVault();
+                };
+            });
+        }
+
+        document.getElementById('home-btn').onclick = renderHub;
+        document.getElementById('sound-btn').onclick = () => {
+            state.sound = !state.sound;
+            saveState();
+            updateHUD();
+        };
+        document.getElementById('vault-btn').onclick = () => {
+            renderVault();
+            modal.classList.remove('hidden');
+        };
+        document.getElementById('vault-close-btn').onclick = () => modal.classList.add('hidden');
+        modal.onclick = (e) => { if (e.target === modal) modal.classList.add('hidden'); };
+        document.getElementById('vault-clear-btn').onclick = () => {
+            state.vault = [];
+            saveState();
+            updateHUD();
+            renderVault();
+        };
+
+        updateHUD();
+        renderHub();
+    })();
+    </script>
+</body>
+</html>

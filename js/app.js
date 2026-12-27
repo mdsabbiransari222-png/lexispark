@@ -5,7 +5,10 @@ import {
   getIdiomVisualSVG, getCollocations, getDifficultyTier, getSimpleSnapPhrases,
   simplifyMeaningText, normalizeQueryTokens, resolveClickableWord, getBundledAiImage, AI_ZONE_IMAGES
 } from './morphology.js';
-import { initAIChat } from './ai-chat.js?v=15';
+import { initAIChat } from './ai-chat.js?v=16';
+import {
+  fetchMerriamBundle, mwBundleToLexiconEntry, getMerriamKeys, saveMerriamKeys, hasAnyMerriamKey
+} from './merriam.js?v=16';
 
 let lexiconMap = {};
 let vocabKeys = [];
@@ -28,6 +31,7 @@ async function init() {
   initPWAInstall();
   initThemeAndSFX();
   initNetworkMonitor();
+  initMerriamSettings();
   bindEvents();
   await checkReviewReminder();
   await loadAffixes();
@@ -488,9 +492,171 @@ function stripHtmlText(html) {
   return (html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 }
 
+let mwReqSeq = 0;
+
+function syncMwStatusBadge() {
+  const pill = $('mwKeyStatusPill');
+  if (!pill) return;
+  const k = getMerriamKeys();
+  const active = ['sd4', 'thesaurus', 'learners'].filter((id) => Boolean(k[id]));
+  if (!active.length) {
+    pill.textContent = 'Not Configured';
+    pill.style.color = '';
+    pill.style.borderColor = '';
+    return;
+  }
+  pill.textContent = `${active.length}/3 Active (${active.join(', ').toUpperCase()})`;
+  pill.style.color = 'var(--success)';
+  pill.style.borderColor = 'var(--success)';
+}
+
+function initMerriamSettings() {
+  const sd4In = $('mwSd4KeyInput');
+  const thesIn = $('mwThesaurusKeyInput');
+  const learnIn = $('mwLearnersKeyInput');
+  const saveBtn = $('mwSaveKeysBtn');
+  const clearBtn = $('mwClearKeysBtn');
+  const msg = $('mwSaveMsg');
+  if (!sd4In || !saveBtn) return;
+
+  const existing = getMerriamKeys();
+  sd4In.value = existing.sd4;
+  thesIn.value = existing.thesaurus;
+  learnIn.value = existing.learners;
+  syncMwStatusBadge();
+
+  saveBtn.onclick = () => {
+    SFX.click();
+    saveMerriamKeys({ sd4: sd4In.value, thesaurus: thesIn.value, learners: learnIn.value });
+    syncMwStatusBadge();
+    if (msg) {
+      msg.textContent = hasAnyMerriamKey() ? '✓ Saved locally! Lookups will now enrich from Merriam-Webster.' : 'Keys cleared.';
+      setTimeout(() => { if (msg) msg.textContent = ''; }, 3500);
+    }
+    if (hasAnyMerriamKey() && currentWord) renderMerriamPanel(currentWord);
+  };
+
+  if (clearBtn) {
+    clearBtn.onclick = () => {
+      SFX.click();
+      sd4In.value = '';
+      thesIn.value = '';
+      learnIn.value = '';
+      saveMerriamKeys({ sd4: '', thesaurus: '', learners: '' });
+      syncMwStatusBadge();
+      const card = $('merriamCard');
+      if (card) { card.classList.add('hidden'); card.innerHTML = ''; }
+      if (msg) {
+        msg.textContent = 'Keys cleared.';
+        setTimeout(() => { if (msg) msg.textContent = ''; }, 2500);
+      }
+    };
+  }
+}
+
+async function renderMerriamPanel(word) {
+  const card = $('merriamCard');
+  if (!card) return;
+  if (!hasAnyMerriamKey() || !navigator.onLine) {
+    card.classList.add('hidden');
+    card.innerHTML = '';
+    return;
+  }
+
+  const seq = ++mwReqSeq;
+  card.classList.remove('hidden');
+  card.innerHTML = `<div style="font-size:12px;color:var(--muted);">📘 Fetching Merriam-Webster (SD4 · Thesaurus · Learner's) for “${escHtml(word)}”...</div>`;
+
+  const bundle = await fetchMerriamBundle(word);
+  if (seq !== mwReqSeq) return; // stale request
+
+  if (!bundle || !Object.keys(bundle.results || {}).length) {
+    if (bundle?.errors?.length) {
+      card.innerHTML = `<div style="font-size:12px;color:var(--warning);">📘 Merriam-Webster unavailable: ${escHtml(bundle.errors.join(' · '))}. Verify your API key(s) in Vault.</div>`;
+    } else {
+      card.classList.add('hidden');
+      card.innerHTML = '';
+    }
+    return;
+  }
+
+  const sections = [];
+  for (const id of ['sd4', 'learners', 'thesaurus']) {
+    const r = bundle.results[id];
+    if (!r) continue;
+    if (!audioUrls.us && r.audioUrl) audioUrls.us = r.audioUrl;
+
+    if (!r.found) {
+      if (r.suggestions?.length) {
+        sections.push(`<div class="subcard" style="padding:10px;">
+          <div style="font-weight:700;font-size:12px;color:var(--sky);margin-bottom:4px;">${escHtml(r.label)}</div>
+          <div style="font-size:12px;color:var(--muted);">Did you mean: ${r.suggestions.map((s) => `<button class="pill mw-sug-chip" data-word="${escHtml(s)}" style="font-size:11px;margin:2px;">${escHtml(s)}</button>`).join('')}</div>
+        </div>`);
+      }
+      continue;
+    }
+
+    const defsHtml = (r.meanings || []).slice(0, 4).map((m, i) => `
+      <div style="font-size:12.5px;line-height:1.45;">
+        <strong>${i + 1}.</strong> <span style="color:var(--primary);font-size:11px;">(${escHtml(m[0])})</span> ${escHtml(m[1])}
+        ${m[2]?.[0] ? `<div style="color:var(--muted);font-style:italic;margin-left:14px;">“${escHtml(m[2][0])}”</div>` : ''}
+      </div>
+    `).join('');
+
+    const synHtml = r.syns?.length
+      ? `<div style="font-size:12px;margin-top:4px;"><strong style="color:var(--success);">Synonyms:</strong> ${r.syns.slice(0, 10).map((s) => `<button class="pill mw-sug-chip" data-word="${escHtml(s)}" style="font-size:11px;margin:2px;">${escHtml(s)}</button>`).join('')}</div>`
+      : '';
+    const antHtml = r.ants?.length
+      ? `<div style="font-size:12px;margin-top:4px;"><strong style="color:var(--error);">Antonyms:</strong> ${r.ants.slice(0, 8).map((a) => `<button class="pill mw-sug-chip" data-word="${escHtml(a)}" style="font-size:11px;margin:2px;">${escHtml(a)}</button>`).join('')}</div>`
+      : '';
+
+    sections.push(`<div class="subcard" style="padding:10px;display:flex;flex-direction:column;gap:5px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+        <span style="font-weight:800;font-size:12px;color:var(--sky);">${escHtml(r.label)}</span>
+        ${r.ipa ? `<span style="font-family:monospace;font-size:11px;color:var(--muted);">${escHtml(r.ipa)}</span>` : ''}
+      </div>
+      ${defsHtml}
+      ${synHtml}
+      ${antHtml}
+    </div>`);
+  }
+
+  if (!sections.length) {
+    card.classList.add('hidden');
+    card.innerHTML = '';
+    return;
+  }
+
+  card.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+      <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:var(--sky);">📘 Merriam-Webster Live</span>
+      <span style="font-size:11px;color:var(--muted);">SD4 · Thesaurus · Learner's</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;">${sections.join('')}</div>
+    ${bundle.errors?.length ? `<div style="font-size:11px;color:var(--warning);">Note: ${escHtml(bundle.errors.join(' · '))}</div>` : ''}
+  `;
+  card.querySelectorAll('.mw-sug-chip').forEach((btn) => {
+    btn.onclick = () => lookupWord(btn.dataset.word, true);
+  });
+}
+
 async function fetchOnlinePhraseOrWord(rawQuery) {
   const q = (rawQuery || '').trim().toLowerCase().replace(/\s+/g, ' ');
   if (!q || !navigator.onLine) return null;
+
+  // 0. Merriam-Webster v3 APIs (SD4, Thesaurus, Learner's) when user configures key(s) in Vault
+  if (hasAnyMerriamKey()) {
+    try {
+      const mwBundle = await fetchMerriamBundle(q);
+      const mwEntry = mwBundleToLexiconEntry(mwBundle);
+      if (mwEntry) {
+        lexiconMap[q] = mwEntry;
+        await db.put('words', { w: q, d: mwEntry });
+        if (!vocabKeys.includes(q)) vocabKeys.push(q);
+        return mwEntry;
+      }
+    } catch {}
+  }
 
   // 1. Wiktionary REST API (handles single words, phrasal verbs & idioms cleanly!)
   try {
@@ -658,6 +824,7 @@ async function lookupWord(word, recordHistory = true) {
   renderVerbSection(w, entry.p || []);
   renderQuickSnap(w, entry);
   renderWordDNA(w);
+  renderMerriamPanel(w);
   renderWordFormsExtra(w, entry);
   renderEtymology(w, entry);
   renderMindWeb(w, entry);
@@ -1426,6 +1593,19 @@ function selectGameMode(mode) {
   const pos = entry?.p?.[0] || 'word';
   const posAll = (entry?.p || [pos]).map((x) => x.toUpperCase()).join(' · ');
   const related = getRelatedWords(w, entry);
+
+  if (mode === 'arcade') {
+    body.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;">🕹️ LexiSpark English Language Arcade</span>
+        <a href="./games/arcade.html" target="_blank" rel="noopener" class="pill" style="font-size:11px;text-decoration:none;color:var(--sky);">↗ Open Fullscreen</a>
+      </div>
+      <div style="border-radius:16px;overflow:hidden;border:1px solid var(--border);background:#070615;height:680px;">
+        <iframe src="./games/arcade.html" title="LexiSpark English Language Arcade" style="width:100%;height:100%;border:0;display:block;" loading="lazy"></iframe>
+      </div>
+    `;
+    return;
+  }
 
   if (mode === 'reel') {
     const aiBg = getBundledAiImage(w) || AI_ZONE_IMAGES.bubbles;
