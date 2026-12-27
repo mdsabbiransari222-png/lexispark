@@ -2764,18 +2764,18 @@ function initPlayVerse() {
     btn.onclick = () => {
       SFX.click();
       pendingArcadeGame = btn.dataset.game;
+      currentGameMode = 'arcade';
       closePlayVerse();
       switchTab('arena');
-      selectGameMode('arcade');
     };
   });
 
   body.querySelectorAll('.pv-mode-btn').forEach((btn) => {
     btn.onclick = () => {
       SFX.click();
+      currentGameMode = btn.dataset.mode;
       closePlayVerse();
       switchTab('arena');
-      selectGameMode(btn.dataset.mode);
     };
   });
 
