@@ -290,6 +290,7 @@
         <div id="arenaLoadMsg" class="hidden" style="font-size:12px;color:var(--warning);"></div>
 
         <div class="no-scrollbar" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;">
+          <button class="btn gmode-btn" data-mode="arcade">🕹️ Language Arcade</button>
           <button class="btn btn-primary gmode-btn" data-mode="dna-split">🧬 Visual DNA</button>
           <button class="btn gmode-btn" data-mode="reel">🎬 LexiReel</button>
           <button class="btn gmode-btn" data-mode="bubbles">🫧 Bubble Pop</button>
@@ -356,6 +357,27 @@
         </div>
       </div>
 
+      <div class="card" style="padding:14px;display:flex;flex-direction:column;gap:10px;border-color:rgba(14,165,233,0.4);">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+          <div>
+            <div style="font-weight:700;font-size:14px;">📘 Merriam-Webster Dictionary API Keys</div>
+            <div style="font-size:12px;color:var(--muted);">Saved locally in your browser only. Powers live SD4, Thesaurus &amp; Learner's enrichment on Pulse.</div>
+          </div>
+          <span id="mwKeyStatusPill" class="pill" style="font-size:11px;">Not Configured</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;">
+          <input id="mwSd4KeyInput" type="password" placeholder="A · SD4 Dictionary Key (sd4)" style="padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:12px;" />
+          <input id="mwThesaurusKeyInput" type="password" placeholder="B · Thesaurus Key (thesaurus)" style="padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:12px;" />
+          <input id="mwLearnersKeyInput" type="password" placeholder="C · Learner's Key (learners)" style="padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:12px;" />
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button id="mwSaveKeysBtn" class="btn btn-primary" style="font-size:12px;">Save MW Keys</button>
+          <button id="mwClearKeysBtn" class="btn" style="font-size:12px;">Clear Keys</button>
+          <a href="https://dictionaryapi.com/register/index" target="_blank" rel="noopener" class="pill" style="font-size:11px;text-decoration:none;color:var(--sky);">🔑 Get Free MW Keys</a>
+          <span id="mwSaveMsg" style="font-size:12px;color:var(--success);"></span>
+        </div>
+      </div>
+
       <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:10px;">
         <div style="font-weight:700;font-size:14px;">Search History &amp; Repeat Counts</div>
         <div id="historyList" style="display:flex;flex-direction:column;gap:8px;font-size:13px;"></div>
@@ -387,15 +409,22 @@
 
     <!-- Provider Settings -->
     <div id="aiSettingsBox" class="subcard hidden" style="margin:10px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:12px;">
-      <div style="font-weight:700;">Choose AI Provider (Free Tiers &amp; Server Proxy)</div>
+      <div style="font-weight:700;">Choose AI Provider or Attach Free API Agents</div>
+      <div style="font-size:11px;color:var(--muted);line-height:1.4;">Attach any OpenAI-compatible free API agent (such as FreeAI at <code>https://www.freeai.com/api/v1</code>) — keys stay locally in your browser only.</div>
       <select id="aiProviderSelect" style="padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:12px;">
         <option value="local">Built-in Offline Tutor (Wiktionary + WordNet 60k+)</option>
+        <option value="freeai">FreeAI (https://www.freeai.com/api/v1)</option>
+        <option value="custom">Custom Free API Agent (OpenAI-Compatible)</option>
         <option value="server">Hosted Cloud Proxy (/api/chat)</option>
         <option value="gemini">Google Gemini (Free Tier Key + News)</option>
         <option value="groq">Groq Cloud (GPT-OSS / Qwen / Llama Free)</option>
         <option value="openrouter">OpenRouter (:free Models Key)</option>
         <option value="ollama">Local Ollama (Free &amp; Offline)</option>
       </select>
+      <div>
+        <input id="aiBaseUrlInput" type="url" placeholder="Base URL (e.g. https://www.freeai.com/api/v1)"
+          style="width:100%;padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:12px;" />
+      </div>
       <div>
         <div style="display:flex;gap:6px;align-items:center;">
           <input id="aiApiKeyInput" type="password" placeholder="Paste free API key (saved locally only)..."
@@ -425,7 +454,7 @@
     <!-- Chat Messages -->
     <div id="aiMessages" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;">
       <div class="subcard" style="padding:10px;font-size:12px;line-height:1.45;">
-        👋 Hi! I'm <strong>Spark AI</strong>. Ask me anything about English, speaking practice, grammar, or words—or tap <strong>⚙️</strong> to connect your free <strong>Gemini</strong>, <strong>Meta Llama (Groq)</strong>, or <strong>Ollama</strong> model!
+        👋 Hi! I'm <strong>Spark AI</strong> — I work individually offline for grammar checks, word comparisons, sentence building, quizzes, and speaking practice. You can also attach free API agents (like <strong>FreeAI</strong> at <code>https://www.freeai.com/api/v1</code>, <strong>Gemini</strong>, <strong>Groq</strong>, or any OpenAI-compatible agent) via <strong>⚙️ AI Settings</strong>!
       </div>
     </div>
 
@@ -444,6 +473,6 @@
     </div>
   </aside>
 
-  <script type="module" src="./js/app.js?v=15"></script>
+  <script type="module" src="./js/app.js?v=16"></script>
 </body>
 </html>

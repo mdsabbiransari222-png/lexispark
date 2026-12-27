@@ -3,12 +3,14 @@ import { SFX } from './sfx.js';
 import { analyzeWordDNA, findWordFamily, resolveClickableWord } from './morphology.js';
 
 const PROVIDERS = {
-  local: { name: 'Built-in Offline Tutor (60k+)', needsKey: false, defaultModel: 'wiktionary-60k', keyUrl: '' },
-  server: { name: 'Hosted Cloud Proxy (/api/chat)', needsKey: false, defaultModel: 'server-auto', keyUrl: '' },
-  gemini: { name: 'Google Gemini (Free Tier + News)', needsKey: true, defaultModel: 'gemini-helium', keyUrl: 'https://aistudio.google.com/apikey' },
-  groq: { name: 'Groq Cloud (Free Tier)', needsKey: true, defaultModel: 'openai/gpt-oss-120b', keyUrl: 'https://console.groq.com/keys' },
-  openrouter: { name: 'OpenRouter (:free models)', needsKey: true, defaultModel: 'meta-llama/llama-3.3-70b-instruct:free', keyUrl: 'https://openrouter.ai/keys' },
-  ollama: { name: 'Local Ollama (Free & Offline)', needsKey: false, defaultModel: 'llama3.2', keyUrl: '' }
+  local: { name: 'Built-in Offline Tutor (60k+)', needsKey: false, needsBaseUrl: false, defaultModel: 'wiktionary-60k', defaultBaseUrl: '', keyUrl: '' },
+  freeai: { name: 'FreeAI (OpenAI-Compatible Agent)', needsKey: true, needsBaseUrl: true, defaultModel: 'auto/coding:free', defaultBaseUrl: 'https://www.freeai.com/api/v1', keyUrl: 'https://www.freeai.com/settings/api' },
+  custom: { name: 'Custom Free API Agent (OpenAI-Compatible)', needsKey: true, needsBaseUrl: true, defaultModel: 'auto', defaultBaseUrl: '', keyUrl: '' },
+  server: { name: 'Hosted Cloud Proxy (/api/chat)', needsKey: false, needsBaseUrl: false, defaultModel: 'server-auto', defaultBaseUrl: '', keyUrl: '' },
+  gemini: { name: 'Google Gemini (Free Tier + News)', needsKey: true, needsBaseUrl: false, defaultModel: 'gemini-helium', defaultBaseUrl: '', keyUrl: 'https://aistudio.google.com/apikey' },
+  groq: { name: 'Groq Cloud (Free Tier)', needsKey: true, needsBaseUrl: false, defaultModel: 'openai/gpt-oss-120b', defaultBaseUrl: '', keyUrl: 'https://console.groq.com/keys' },
+  openrouter: { name: 'OpenRouter (:free models)', needsKey: true, needsBaseUrl: false, defaultModel: 'meta-llama/llama-3.3-70b-instruct:free', defaultBaseUrl: '', keyUrl: 'https://openrouter.ai/keys' },
+  ollama: { name: 'Local Ollama (Free & Offline)', needsKey: false, needsBaseUrl: false, defaultModel: 'llama3.2', defaultBaseUrl: '', keyUrl: '' }
 };
 
 function sanitizeModelForProvider(provider, model) {
@@ -19,6 +21,7 @@ function sanitizeModelForProvider(provider, model) {
   if (provider === 'groq' && (low.includes('gemini') || low.includes('wordnet') || low.includes('wiktionary') || low === 'server-auto')) return def;
   if (provider === 'gemini' && (low.includes('llama') || low.includes('wordnet') || low.includes('wiktionary') || low === 'server-auto')) return def;
   if (provider === 'openrouter' && (low.includes('wordnet') || low.includes('wiktionary') || low === 'server-auto')) return def;
+  if (provider === 'freeai' && (low.includes('wordnet') || low.includes('wiktionary') || low === 'server-auto')) return def;
   return m;
 }
 
@@ -29,6 +32,7 @@ export function initAIChat(appApi) {
   const settingsBtn = document.getElementById('aiSettingsToggle');
   const settingsBox = document.getElementById('aiSettingsBox');
   const providerSel = document.getElementById('aiProviderSelect');
+  const baseUrlInput = document.getElementById('aiBaseUrlInput');
   const keyInput = document.getElementById('aiApiKeyInput');
   const modelInput = document.getElementById('aiModelInput');
   const webCheck = document.getElementById('aiWebSearchCheck');
@@ -38,22 +42,36 @@ export function initAIChat(appApi) {
   const sendBtn = document.getElementById('aiSendBtn');
   const micBtn = document.getElementById('aiMicBtn');
 
-  const cfg = JSON.parse(localStorage.getItem('lexispark_ai_cfg') || '{"provider":"local","key":"","model":"gemini-helium","webSearch":true}');
+  const cfg = JSON.parse(localStorage.getItem('lexispark_ai_cfg') || '{"provider":"local","key":"","baseUrl":"https://www.freeai.com/api/v1","model":"gemini-helium","webSearch":true}');
   providerSel.value = PROVIDERS[cfg.provider] ? cfg.provider : 'local';
   cfg.provider = providerSel.value;
   cfg.model = sanitizeModelForProvider(cfg.provider, cfg.model);
+  cfg.baseUrl = (cfg.baseUrl || PROVIDERS[cfg.provider].defaultBaseUrl || '').trim();
   keyInput.value = cfg.key || '';
   modelInput.value = cfg.model;
+  if (baseUrlInput) baseUrlInput.value = cfg.baseUrl;
   if (webCheck) webCheck.checked = cfg.webSearch !== false;
   const history = [];
 
   function syncSettingsUI() {
     const p = PROVIDERS[providerSel.value];
     keyInput.parentElement.classList.toggle('hidden', !p.needsKey);
+    if (baseUrlInput) baseUrlInput.parentElement.classList.toggle('hidden', !p.needsBaseUrl);
     const keyLink = document.getElementById('aiFreeKeyLink');
-    if (keyLink && p.keyUrl) {
-      keyLink.href = p.keyUrl;
-      keyLink.textContent = providerSel.value === 'groq' ? '🔑 Groq Key' : providerSel.value === 'openrouter' ? '🔑 OpenRouter' : '🔑 Gemini Key';
+    if (keyLink) {
+      if (p.keyUrl) {
+        keyLink.href = p.keyUrl;
+        keyLink.classList.remove('hidden');
+        keyLink.textContent = providerSel.value === 'groq'
+          ? '🔑 Groq Key'
+          : providerSel.value === 'openrouter'
+            ? '🔑 OpenRouter'
+            : providerSel.value === 'freeai'
+              ? '🔑 FreeAI Key'
+              : '🔑 Gemini Key';
+      } else {
+        keyLink.classList.add('hidden');
+      }
     }
     if (webCheck) webCheck.parentElement.classList.toggle('hidden', providerSel.value !== 'gemini' && providerSel.value !== 'server');
     modelInput.value = sanitizeModelForProvider(providerSel.value, modelInput.value);
@@ -62,7 +80,9 @@ export function initAIChat(appApi) {
   syncSettingsUI();
 
   providerSel.onchange = () => {
-    modelInput.value = PROVIDERS[providerSel.value].defaultModel;
+    const p = PROVIDERS[providerSel.value];
+    modelInput.value = p.defaultModel;
+    if (baseUrlInput && p.defaultBaseUrl) baseUrlInput.value = p.defaultBaseUrl;
     syncSettingsUI();
   };
 
@@ -70,13 +90,15 @@ export function initAIChat(appApi) {
     SFX.click();
     cfg.provider = providerSel.value;
     cfg.key = keyInput.value.trim();
+    cfg.baseUrl = baseUrlInput ? (baseUrlInput.value.trim() || PROVIDERS[cfg.provider].defaultBaseUrl || '') : '';
     cfg.model = sanitizeModelForProvider(cfg.provider, modelInput.value);
     cfg.webSearch = webCheck ? webCheck.checked : true;
     modelInput.value = cfg.model;
+    if (baseUrlInput) baseUrlInput.value = cfg.baseUrl;
     localStorage.setItem('lexispark_ai_cfg', JSON.stringify(cfg));
     syncSettingsUI();
     settingsBox.classList.add('hidden');
-    appendMsg('ai', `Switched to **${PROVIDERS[cfg.provider].name}** (\`${cfg.model}\`). Ask me anything — English speaking, grammar, coding, or live news!`);
+    appendMsg('ai', `Switched to **${PROVIDERS[cfg.provider].name}** (\`${cfg.model}\`). Ask me anything — English speaking, grammar, complex comparisons, sentence building, or live agents!`);
   };
 
   fab.onclick = () => { SFX.click(); panel.classList.toggle('hidden'); };
@@ -138,6 +160,7 @@ export function initAIChat(appApi) {
     const formatted = text
       .replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
       .replace(/`(.+?)`/g, '<code style="background:rgba(99,102,241,0.18);padding:1px 4px;border-radius:4px;">$1</code>')
       .replace(/\n/g, '<br>');
 
@@ -254,49 +277,165 @@ function extractWordTags(reply, appApi) {
   return actions.slice(0, 3);
 }
 
+function runGrammarCheck(sentence) {
+  const s = (sentence || '').trim();
+  if (!s) return null;
+  const fixes = [];
+  let corrected = s;
+
+  const rules = [
+    { rx: /\b(i|you|we|they|he|she)\s+(?:am|is|are|was|were)\s+(?:very\s+)?(exciting|boring|interesting|tiring|confusing|amazing|surprising|frightening|annoying|disappointing)\s+(to|about|with|at|in|by)\b/gi,
+      fn: (m, subj, adj, prep) => {
+        const map = { exciting: 'excited', boring: 'bored', interesting: 'interested', tiring: 'tired', confusing: 'confused', amazing: 'amazed', surprising: 'surprised', frightening: 'frightened', annoying: 'annoyed', disappointing: 'disappointed' };
+        const fixed = map[adj.toLowerCase()] || adj;
+        fixes.push(`Use **${fixed}** (not *${adj}*) for a person's feeling.`);
+        return m.replace(new RegExp(adj, 'i'), fixed);
+      }
+    },
+    { rx: /\bmore\s+(better|worse|bigger|smaller|faster|slower|easier|harder|taller|shorter|happier|stronger)\b/gi,
+      fn: (m, comp) => { fixes.push(`Drop **more** before *${comp}* (double comparative).`); return comp; } },
+    { rx: /\bdid\s+(went|saw|ate|came|took|made|did|got|knew|gave|bought|thought|spoke|wrote|ran)\b/gi,
+      fn: (m, v) => {
+        const base = { went: 'go', saw: 'see', ate: 'eat', came: 'come', took: 'take', made: 'make', did: 'do', got: 'get', knew: 'know', gave: 'give', bought: 'buy', thought: 'think', spoke: 'speak', wrote: 'write', ran: 'run' }[v.toLowerCase()];
+        fixes.push(`After **did**, use the base verb **${base}** (not *${v}*).`);
+        return `did ${base}`;
+      }
+    },
+    { rx: /\b(informations|advices|furnitures|equipments|luggages|knowledges|homeworks|feedbacks)\b/gi,
+      fn: (m, w) => { const sg = w.slice(0, -1); fixes.push(`**${sg}** is uncountable — drop the final *-s*.`); return sg; } },
+    { rx: /\bdepend\s+of\b/gi, fn: () => { fixes.push('Use **depend on** (not *depend of*).'); return 'depend on'; } },
+    { rx: /\bmarried\s+with\b/gi, fn: () => { fixes.push('Use **married to** (not *married with*).'); return 'married to'; } },
+    { rx: /\bdiscuss\s+about\b/gi, fn: () => { fixes.push('Use **discuss** without *about*.'); return 'discuss'; } },
+    { rx: /\breturn\s+back\b/gi, fn: () => { fixes.push('**return** already means "go back" — remove *back*.'); return 'return'; } },
+    { rx: /\b(he|she|it)\s+don'?t\b/gi, fn: (m, p) => { fixes.push(`With **${p}**, use **doesn't** (not *don't*).`); return `${p} doesn't`; } },
+    { rx: /\b(he|she|it)\s+have\b/gi, fn: (m, p) => { fixes.push(`With **${p}**, use **has** (not *have*).`); return `${p} has`; } },
+    { rx: /\b(a)\s+([aeiou][a-z]+)\b/gi, fn: (m, art, next) => {
+      if (/^(uni|use|eur|one)/i.test(next)) return m;
+      fixes.push(`Use **an** before vowel sound *${next}*.`);
+      return `an ${next}`;
+    }},
+    { rx: /\bi\b/g, fn: (m) => { if (m === 'i') { fixes.push('Always capitalize **I**.'); return 'I'; } return m; } },
+    { rx: /\blook\s+forward\s+to\s+(hear|meet|see|work|speak|learn|visit)\b/gi,
+      fn: (m, v) => { fixes.push(`After **look forward to**, use the *-ing* form (**${v}ing**).`); return `look forward to ${v}ing`; } },
+    { rx: /\bsince\s+(\d+|two|three|four|five|many|several)\s+(day|days|week|weeks|month|months|year|years|hour|hours)\b/gi,
+      fn: (m, n, u) => { fixes.push(`Use **for** with a duration (*for ${n} ${u}*), and **since** with a starting point.`); return `for ${n} ${u}`; } }
+  ];
+
+  for (const r of rules) {
+    corrected = corrected.replace(r.rx, r.fn);
+  }
+  if (/^[a-z]/.test(corrected)) {
+    corrected = corrected[0].toUpperCase() + corrected.slice(1);
+    fixes.push('Start the sentence with a capital letter.');
+  }
+  if (!/[.!?]$/.test(corrected)) {
+    corrected += '.';
+    fixes.push('End with punctuation (`.`, `?`, or `!`).');
+  }
+  return { original: s, corrected, fixes: [...new Set(fixes)] };
+}
+
+function formatSimpleWordCard(w, entry, dna) {
+  const top = (entry.m || []).slice(0, 3);
+  const simpleMeanings = top.map((m, i) => `${i + 1}. **(${m[0]})** ${m[1].replace(/\s*\([^)]*\)/g, '').trim()}`).join('\n');
+  const syns = (entry.s || []).slice(0, 4).join(', ');
+  const ex = top.find((m) => m[2]?.[0])?.[2]?.[0] || `I learned how to use "${w}" clearly in a sentence today.`;
+  const dnaHint = dna.prefix || dna.suffix
+    ? `\n**Easy Breakup:** ${[dna.prefix?.part, dna.core?.part, dna.suffix?.part].filter(Boolean).join(' + ')}`
+    : '';
+  return `**Simple Explanation — “${w}”** (${(entry.p || ['word']).join(' · ')})\n${simpleMeanings || 'Common English word.'}${dnaHint}${syns ? `\n**Think of:** ${syns}` : ''}\n**Daily line:** “${ex}”`;
+}
+
 function buildLocalTutorReply(text, ctx, appApi) {
   const lex = appApi.getLexicon() || {};
   const raw = (text || '').trim();
   const clean = raw.toLowerCase().replace(/[?!.,;:"'()]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const actions = [];
 
-  // 1. Conversational greetings & quick help (checked before word lookup!)
+  // 1. Conversational greetings & quick help
   if (/^(hi|hello|hey|good morning|good afternoon|good evening|yo|hola)\b/.test(clean) && clean.split(' ').length <= 4) {
     return {
-      text: `Hey! I'm **Spark AI** in **Offline Tutor** mode. Type any word or phrasal verb (like \`go\`, \`come\`, \`look up\`, \`prototype\`) and I'll explain it, give examples, or break down its **Word DNA**!`,
+      text: `Hey! I'm **Spark AI** (works individually offline with 60k+ words!). Ask me:\n• \`Explain "resilient" simply\`\n• \`Difference between affect and effect\`\n• \`Check my grammar: I am very exciting to learn\`\n• \`Make a sentence with prototype\`\n• \`Speak practice with look up\` or \`Quiz me on candid\`\n\nYou can also attach free API agents (like **FreeAI** at \`https://www.freeai.com/api/v1\` or any OpenAI-compatible agent) inside **⚙️ AI Settings**.`,
       actions: [{ label: `🎮 Open Arena`, run: () => appApi.goTab('arena') }]
     };
   }
   if (/\b(how are you|how's it going|how r u|how do you do)\b/.test(clean)) {
     return {
-      text: `I'm doing great, thanks for asking! Ready to help you learn English offline. Try typing any word like \`go\`, \`come\`, \`resilient\`, or ask \`meaning of look up\`!`,
+      text: `I'm doing great and ready to practice English with you offline! Try asking a comparison (\`compare big and huge\`), a grammar check (\`check my grammar: ...\`), or any word meaning.`,
       actions: []
     };
   }
   if (/\b(thank you|thanks|thx)\b/.test(clean)) {
-    return { text: `You're welcome! Happy learning — ask me about any word anytime.`, actions: [] };
+    return { text: `You're welcome! Keep practicing — ask me about any word, sentence, or grammar rule anytime.`, actions: [] };
   }
   if (/^(who are you|what can you do|help)$/.test(clean)) {
     return {
-      text: `I'm your **Offline Spark Tutor** powered by **60,791 Wiktionary + WordNet entries**.\n• Type any word (e.g. \`go\`, \`come\`, \`prototype\`) for ranked meanings & examples\n• Ask \`DNA of resilient\` or \`family of author\`\n• Ask \`synonyms of happy\` or \`examples of prompt\`\n• For open chat or live news, tap **⚙️** to add a free Gemini/Groq key, or use the **Gemini / ChatGPT / Meta AI** links below!`,
+      text: `I'm your standalone **Spark AI Coach** powered offline by **60,791+ Wiktionary & WordNet entries**.\n• **Compare words:** \`difference between say and tell\`\n• **Grammar check:** \`check my grammar: I am very exciting to learn\`\n• **Build sentences:** \`make a sentence with resilient\`\n• **Speaking roleplay:** \`speak practice with get over\`\n• **Quick quiz:** \`quiz me on prototype\`\n• **Attach free API agents:** Tap **⚙️** to connect **FreeAI** (\`https://www.freeai.com/api/v1\`), **Gemini**, **Groq**, **OpenRouter**, **Ollama**, or any custom OpenAI-compatible agent!`,
       actions: []
     };
   }
 
-  // 2. Extract the EXACT word/phrase the user asked about (never silently fall back to ctx.word!)
-  let target = null;
-  let implicitCtx = /\b(it|this|this word|current word|its)\b/.test(clean) || /^(explain simple|4 examples|dna|word family|synonyms|antonyms|examples|more examples)$/.test(clean);
+  // 2. Grammar checker (handles "Check my grammar: ..." quick chip & user sentences)
+  const gramMatch = raw.match(/(?:check(?:\s+my)?\s+grammar|correct(?:\s+this(?:\s+sentence)?)?|fix(?:\s+this(?:\s+sentence)?)?|is\s+this\s+correct)\s*[:\-–]?\s*(.+)/i);
+  if (gramMatch && gramMatch[1]?.trim()) {
+    const res = runGrammarCheck(gramMatch[1].trim());
+    if (res) {
+      if (!res.fixes.length) {
+        return {
+          text: `**Grammar Check:** Your sentence looks clean!\n✅ “${res.original}”\n*(Tip: Attach **FreeAI** or another free API agent in ⚙️ for deep tone & style rewrites.)*`,
+          actions: []
+        };
+      }
+      return {
+        text: `**Grammar Check:**\n• Original: *${res.original}*\n• Improved: **${res.corrected}**\n\n**Why:**\n${res.fixes.map((f) => `• ${f}`).join('\n')}`,
+        actions: []
+      };
+    }
+  }
 
-  const exactResolved = resolveClickableWord(clean, lex);
-  if (exactResolved && lex[exactResolved]) {
-    target = exactResolved;
+  // 3. Compare / Difference between TWO words
+  const cmpMatch = clean.match(/(?:difference between|compare|distinguish|contrast)\s+([a-z]{2,24})\s+(?:and|vs|versus|with|to)\s+([a-z]{2,24})/) ||
+    clean.match(/^([a-z]{2,24})\s+(?:vs|versus)\s+([a-z]{2,24})$/);
+  if (cmpMatch) {
+    const w1 = resolveClickableWord(cmpMatch[1], lex) || cmpMatch[1];
+    const w2 = resolveClickableWord(cmpMatch[2], lex) || cmpMatch[2];
+    const e1 = lex[w1] || appApi.getEntry(w1);
+    const e2 = lex[w2] || appApi.getEntry(w2);
+    if (e1 && e2) {
+      const m1 = e1.m?.[0]?.[1] || 'core word';
+      const m2 = e2.m?.[0]?.[1] || 'core word';
+      const ex1 = e1.m?.find((m) => m[2]?.[0])?.[2]?.[0];
+      const ex2 = e2.m?.find((m) => m[2]?.[0])?.[2]?.[0];
+      return {
+        text: `**“${w1}” vs “${w2}”**\n\n1. **${w1}** (${(e1.p || []).join(', ')})\n   ${m1}${ex1 ? `\n   *“${ex1}”*` : ''}${e1.s?.length ? `\n   Closest: ${e1.s.slice(0, 3).join(', ')}` : ''}\n\n2. **${w2}** (${(e2.p || []).join(', ')})\n   ${m2}${ex2 ? `\n   *“${ex2}”*` : ''}${e2.s?.length ? `\n   Closest: ${e2.s.slice(0, 3).join(', ')}` : ''}`,
+        actions: [
+          { label: `🔍 Open "${w1}"`, run: () => { appApi.goTab('pulse'); appApi.openWord(w1); } },
+          { label: `🔍 Open "${w2}"`, run: () => { appApi.goTab('pulse'); appApi.openWord(w2); } }
+        ]
+      };
+    }
+  }
+
+  // 4. Extract target word/phrase (handles quoted words like Explain 'prototype' in super simple English!)
+  let target = null;
+  const quoted = raw.match(/['"“”]([a-z][a-z '\-]{0,30})['"“”]/i);
+  if (quoted && quoted[1]) {
+    const rq = resolveClickableWord(quoted[1].trim(), lex);
+    if (rq && lex[rq]) target = rq;
+  }
+
+  const implicitCtx = /\b(it|this|this word|current word|its)\b/.test(clean) ||
+    /^(explain simple|4 examples|dna|word family|synonyms|antonyms|examples|more examples|speak practice)$/.test(clean);
+
+  if (!target) {
+    const exactResolved = resolveClickableWord(clean, lex);
+    if (exactResolved && lex[exactResolved]) target = exactResolved;
   }
 
   if (!target) {
     const patterns = [
-      /(?:meaning|definition|define|explain|describe|dna|root|roots|origin|etymology|synonyms?|antonyms?|opposites?|family|examples?|sentences?|forms?|uses?|usage|about|lookup|open|play|practice)\s+(?:of|for|with|the word|word)?\s*['"]?([a-z][a-z '\-]{0,30})['"]?$/,
+      /(?:meaning|definition|define|explain|describe|dna|root|roots|origin|etymology|synonyms?|antonyms?|opposites?|family|examples?|sentences?|forms?|uses?|usage|about|lookup|open|play|practice|quiz\s+me\s+on|test\s+me\s+on|past\s+tense\s+of|plural\s+of)\s+(?:of|for|with|using|the word|word|a)?\s*['"]?([a-z][a-z '\-]{0,30})['"]?$/,
       /^what (?:is|does)\s+(?:the word\s+)?['"]?([a-z][a-z '\-]{0,30})['"]?\s+(?:mean|meaning)/,
-      /^use\s+['"]?([a-z][a-z '\-]{0,30})['"]?\s+in\s+a\s+sentence/
+      /(?:make|write|create|give)\s+(?:me\s+)?(?:a\s+)?(?:simple\s+)?sentences?\s+(?:with|using|for)\s+['"]?([a-z][a-z '\-]{0,30})['"]?/
     ];
     for (const rx of patterns) {
       const m = clean.match(rx);
@@ -304,14 +443,12 @@ function buildLocalTutorReply(text, ctx, appApi) {
         const cand = m[1].trim();
         const r = resolveClickableWord(cand, lex);
         if (r && lex[r]) { target = r; break; }
-        // Try first word if trailing filler word remained
         const firstTok = cand.split(' ')[0];
         const r1 = resolveClickableWord(firstTok, lex);
         if (r1 && lex[r1]) { target = r1; break; }
-        // Remember user asked for this unknown word explicitly
         if (cand.split(' ').length === 1 && cand.length >= 2) {
           return {
-            text: `I couldn't find **“${cand}”** in the offline dictionary. Double-check the spelling or tap **Gemini / ChatGPT / Meta AI** below with your question copied!`,
+            text: `I couldn't find **“${cand}”** offline yet. Check spelling, configure **Merriam-Webster keys** in Vault, or attach a free API agent in **⚙️ AI Settings**!`,
             actions: []
           };
         }
@@ -319,40 +456,70 @@ function buildLocalTutorReply(text, ctx, appApi) {
     }
   }
 
-  // Fallback token scan for short queries (ignoring common question stop words)
   if (!target && !implicitCtx) {
-    const stop = new Set(['what','is','are','the','mean','means','meaning','tell','me','about','give','please','word','can','you','how','why','who','when','where','does','do','did','of','for','to','in','on','at','with','and','or','a','an','simple','english','check','my','grammar','very','speaking','daily','sentences','examples','explain','this','that','it','some','any','more','make','use']);
+    const stop = new Set(['what','is','are','the','mean','means','meaning','tell','me','about','give','please','word','can','you','how','why','who','when','where','does','do','did','of','for','to','in','on','at','with','and','or','a','an','simple','super','english','check','my','grammar','very','speaking','speak','practice','lets','let','daily','sentences','sentence','real','life','examples','example','explain','this','that','it','some','any','more','make','use','using','write']);
     const toks = clean.split(' ').filter((t) => t.length >= 2 && !stop.has(t));
     if (toks.length === 1) {
       const r = resolveClickableWord(toks[0], lex);
       if (r && lex[r]) target = r;
-      else {
-        return {
-          text: `I couldn't find **“${toks[0]}”** in the offline dictionary. Check the spelling or tap **Gemini / ChatGPT / Meta AI** below!`,
-          actions: []
-        };
-      }
     } else if (toks.length >= 2) {
-      // Try 2-word phrasal first (e.g. "look up")
       const pair = resolveClickableWord(`${toks[0]} ${toks[1]}`, lex);
       if (pair && lex[pair]) target = pair;
     }
   }
 
-  const w = target || (implicitCtx ? ctx.word : null);
+  const w = target || (implicitCtx || /explain|speak|sentence|example|quiz|tense|plural|form/.test(clean) ? ctx.word : null);
   const entry = w ? (lex[w] || appApi.getEntry(w)) : null;
 
   if (!w || !entry) {
     return {
-      text: `In **Offline Tutor** mode I can look up any of **60,791+ English words & phrasals**. Try typing a word directly (like \`go\`, \`come\`, \`look up\`, \`prototype\`), or tap **Gemini / ChatGPT / Meta AI** below for open conversation!`,
+      text: `I couldn't match a specific dictionary word there. Try:\n• \`Explain "prototype" simply\`\n• \`Difference between accept and except\`\n• \`Check my grammar: She have two books\`\n• \`Make a sentence with resilient\`\n\nFor open-ended complex reasoning, tap **⚙️** to attach **FreeAI** (\`https://www.freeai.com/api/v1\`) or any free API agent!`,
       actions: []
     };
   }
 
   const dna = analyzeWordDNA(w, lex);
   const fam = findWordFamily(w, appApi.getVocab());
-  actions.push({ label: `🔍 Open "${w}"`, run: () => { appApi.goTab('pulse'); appApi.openWord(w); } });
-  actions.push({ label: `🎮 Play "${w}"`, run: () => { appApi.goTab('arena'); appApi.playWord(w); } });
+  const actions = [
+    { label: `🔍 Open "${w}"`, run: () => { appApi.goTab('pulse'); appApi.openWord(w); } },
+    { label: `🎮 Play "${w}"`, run: () => { appApi.goTab('arena'); appApi.playWord(w); } }
+  ];
+
+  // Quick Prompt: Speak practice / mini-dialogue
+  if (/speak|speaking|dialogue|conversation|roleplay/.test(clean)) {
+    const meaning = (entry.m?.[0]?.[1] || 'this concept').replace(/\s*\([^)]*\)/g, '').trim();
+    const ipa = entry.i?.[0] || `/${w}/`;
+    return {
+      text: `**Speaking Practice — “${w}”** (${ipa})\n**A:** Have you noticed how important **${w}** is lately?\n**B:** Definitely! It means *${meaning}*.\n**A:** Could you use **${w}** in your own sentence right now?\n**B:** Sure — I tried using **${w}** in a meeting this morning!\n\n*Tap **🔊 Read** below and shadow each line aloud twice.*`,
+      actions
+    };
+  }
+
+  // Quick Prompt: Explain simple
+  if (/simple|easy|beginner|kid|eli5/.test(clean)) {
+    return { text: formatSimpleWordCard(w, entry, dna), actions };
+  }
+
+  // Mini Quiz
+  if (/\b(quiz|test me|challenge)\b/.test(clean)) {
+    const def = (entry.m?.[0]?.[1] || 'core word').replace(/\s*\([^)]*\)/g, '').trim();
+    const syn = entry.s?.[0];
+    return {
+      text: `**Quick Quiz — “${w}”**\nFill in the blank: *“${(entry.m?.[0]?.[2]?.[0] || `Using ${w} well makes your English sharper.`).replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\w*`, 'ig'), '_____')}”*\n**Clue:** ${def}${syn ? ` (similar to *${syn}*)` : ''}\n\nOpen Arena to play 19 interactive games with **${w}**!`,
+      actions
+    };
+  }
+
+  // Word forms / tense / plural
+  if (/\b(tense|past|plural|conjugat|forms?|inflect)\b/.test(clean)) {
+    const forms = (entry.f || []).map((f) => `• **${f[0]}** (${f[1]})`).join('\n');
+    return {
+      text: forms
+        ? `**Word Forms for “${w}”:**\n${forms}`
+        : `No irregular forms listed for **“${w}”** offline (${(entry.p || []).join(' · ')}).`,
+      actions
+    };
+  }
 
   if (/family|root|dna|prefix|suffix|origin|etymology/.test(clean)) {
     const parts = [
@@ -362,10 +529,7 @@ function buildLocalTutorReply(text, ctx, appApi) {
     ].filter(Boolean).join(' + ');
     const etymLine = entry.e ? `\n**Origin:** ${entry.e}` : '';
     const famLine = fam.members.length ? `\n**Word Family:** ${fam.members.slice(0, 6).join(', ')}` : '';
-    return {
-      text: `**Word DNA for “${w}”:** ${parts}.${etymLine}${famLine}`,
-      actions
-    };
+    return { text: `**Word DNA for “${w}”:** ${parts}.${etymLine}${famLine}`, actions };
   }
 
   if (/synonym|closest|similar/.test(clean)) {
@@ -386,12 +550,15 @@ function buildLocalTutorReply(text, ctx, appApi) {
       }
       if (exs.length >= 4) break;
     }
-    return {
-      text: exs.length
-        ? `**Verified examples for “${w}”:**\n${exs.join('\n')}`
-        : `No verified example sentence is stored for **“${w}”** yet. Tap **Gemini / ChatGPT / Meta AI** below for custom sentences!`,
-      actions
-    };
+    if (!exs.length) {
+      const def = (entry.m?.[0]?.[1] || 'core vocabulary').replace(/\s*\([^)]*\)/g, '').trim();
+      exs.push(
+        `• “In everyday English, **${w}** is used when you mean: *${def}*.”`,
+        `• “She wrote a clear note using the word **${w}** correctly.”`,
+        `• “Try saying one real-life sentence with **${w}** out loud!”`
+      );
+    }
+    return { text: `**Sentences for “${w}”:**\n${exs.join('\n')}`, actions };
   }
 
   const topMeanings = (entry.m || []).slice(0, 3).map((m, i) => {
@@ -457,11 +624,20 @@ async function callLLM(cfg, userText, ctx, history) {
     throw new Error(lastErr);
   }
 
-  const endpoints = {
-    groq: 'https://api.groq.com/openai/v1/chat/completions',
-    openrouter: 'https://openrouter.ai/api/v1/chat/completions',
-    ollama: 'http://localhost:11434/v1/chat/completions'
+  const baseUrls = {
+    freeai: (cfg.baseUrl || 'https://www.freeai.com/api/v1').replace(/\/+$/, ''),
+    custom: (cfg.baseUrl || '').replace(/\/+$/, ''),
+    groq: 'https://api.groq.com/openai/v1',
+    openrouter: 'https://openrouter.ai/api/v1',
+    ollama: 'http://localhost:11434/v1'
   };
+  const baseUrl = baseUrls[cfg.provider];
+  if (!baseUrl) {
+    throw new Error('Enter a valid OpenAI-compatible Base URL in ⚙️ AI Settings (e.g. https://www.freeai.com/api/v1).');
+  }
+  const chatUrl = baseUrl.endsWith('/chat/completions') ? baseUrl : `${baseUrl}/chat/completions`;
+  const modelsUrl = `${baseUrl.replace(/\/chat\/completions$/, '')}/models`;
+
   const headers = { 'Content-Type': 'application/json' };
   if (cfg.key && cfg.provider !== 'ollama') headers['Authorization'] = `Bearer ${cfg.key}`;
   if (cfg.provider === 'openrouter') {
@@ -478,11 +654,13 @@ async function callLLM(cfg, userText, ctx, history) {
   const primaryModel = sanitizeModelForProvider(cfg.provider, cfg.model);
   let fallbacks = cfg.provider === 'groq'
     ? [...new Set([primaryModel, 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'])]
-    : [primaryModel];
+    : cfg.provider === 'freeai'
+      ? [...new Set([primaryModel, 'auto/coding:free'])]
+      : [primaryModel];
 
   let lastErr = 'Unknown error';
   for (const modelId of fallbacks) {
-    const res = await fetch(endpoints[cfg.provider], {
+    const res = await fetch(chatUrl, {
       method: 'POST',
       headers,
       body: JSON.stringify({ model: modelId, messages })
@@ -494,16 +672,16 @@ async function callLLM(cfg, userText, ctx, history) {
     lastErr = data?.error?.message || `HTTP ${res.status}`;
     if (res.status === 401 || res.status === 403) throw new Error(lastErr);
   }
-  // Auto-discover active Groq chat model if preset list returns 404
-  if (cfg.provider === 'groq') {
+  // Auto-discover active chat model if preset list returns 404/error
+  if (cfg.provider === 'groq' || cfg.provider === 'freeai' || cfg.provider === 'custom') {
     try {
-      const mRes = await fetch('https://api.groq.com/openai/v1/models', { headers });
+      const mRes = await fetch(modelsUrl, { headers });
       const mData = await mRes.json().catch(() => ({}));
       const liveChat = (mData?.data || []).map((m) => m.id).filter((id) =>
         id && !/whisper|guard|orpheus|tts|embed|audio/i.test(id)
       );
       if (liveChat.length) {
-        const res = await fetch(endpoints.groq, {
+        const res = await fetch(chatUrl, {
           method: 'POST',
           headers,
           body: JSON.stringify({ model: liveChat[0], messages })

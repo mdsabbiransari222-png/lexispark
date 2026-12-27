@@ -53,8 +53,31 @@ When recommending a word to look up or practice, optionally include [OPEN:word] 
       return Response.json({ text, sources: [], provider: 'Meta Llama (Server)' });
     }
 
+    if (process.env.FREEAI_API_KEY) {
+      const freeAiBase = (process.env.FREEAI_BASE_URL || 'https://www.freeai.com/api/v1').replace(/\/+$/, '');
+      const freeAiModel = process.env.FREEAI_MODEL || 'auto/coding:free';
+      const res = await fetch(`${freeAiBase}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.FREEAI_API_KEY}` },
+        body: JSON.stringify({
+          model: freeAiModel,
+          messages: [
+            { role: 'system', content: sysPrompt },
+            ...history.map((h) => ({ role: h.role, content: h.text })),
+            { role: 'user', content: message }
+          ]
+        })
+      });
+      if (!res.ok) {
+        return Response.json({ error: `FreeAI HTTP ${res.status}` }, { status: res.status });
+      }
+      const data = await res.json();
+      const text = data?.choices?.[0]?.message?.content || 'No response.';
+      return Response.json({ text, sources: [], provider: 'FreeAI (Server)' });
+    }
+
     return Response.json(
-      { error: 'No GEMINI_API_KEY or GROQ_API_KEY configured in Vercel Environment Variables yet.' },
+      { error: 'No GEMINI_API_KEY, GROQ_API_KEY, or FREEAI_API_KEY configured in Vercel Environment Variables yet.' },
       { status: 503 }
     );
   } catch (err) {
