@@ -1306,7 +1306,12 @@
         };
 
         updateHUD();
-        renderHub();
+        const urlGame = new URLSearchParams(window.location.search).get('game');
+        if (urlGame && GAMES.some((g) => g.id === urlGame)) {
+            startGame(urlGame);
+        } else {
+            renderHub();
+        }
     })();
     </script>
 </body>

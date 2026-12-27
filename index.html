@@ -13,9 +13,9 @@
 <body>
   <div class="app-shell">
     <!-- TOP BAR -->
-    <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:14px;">
-      <div style="display:flex;align-items:center;gap:10px;">
-        <div style="width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#a855f7,#ec4899);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;box-shadow:0 4px 14px rgba(99,102,241,0.35);">
+    <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:8px;">
+      <button id="brandLogoBtn" class="brand-logo-btn" title="Tap to open Luma AI">
+        <div style="width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#a855f7,#ec4899);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;box-shadow:0 4px 14px rgba(99,102,241,0.35);flex-shrink:0;">
           LS
         </div>
         <div>
@@ -23,11 +23,12 @@
             LEXISPARK
             <span id="packStatusPill" style="font-size:10px;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.16);color:var(--success);font-weight:700;">Loading 60k...</span>
           </div>
-          <div style="font-size:12px;color:var(--muted);">Visual Lexicon · WordNet 3.1 + Wiktionary</div>
+          <div style="font-size:12px;color:var(--muted);">Visual Lexicon · Tap logo for Luma AI</div>
         </div>
-      </div>
+      </button>
 
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button id="playVerseBtn" class="pill" style="border-color:rgba(34,211,238,0.45);color:var(--sky);" title="Open PlayVerse Game List (or swipe left)">🕹️ PlayVerse</button>
         <button id="installBtn" class="pill hidden" style="border-color:var(--success);color:var(--success);">📲 Install</button>
         <div id="netBadge" class="pill" style="cursor:default;">
           <span id="netDot" style="width:8px;height:8px;border-radius:50%;background:var(--success);"></span>
@@ -37,6 +38,10 @@
         <button id="themeBtn" class="pill" title="Toggle Light / Dark Mode">🌙 Dark</button>
       </div>
     </header>
+    <div class="swipe-hint-row">
+      <span>👉 Swipe right or tap <strong>LS</strong> logo for <strong>Luma AI</strong></span>
+      <span>👈 Swipe left for <strong>PlayVerse</strong> games</span>
+    </div>
 
     <!-- 14-24h SMART REVIEW BANNER -->
     <div id="reviewBanner" class="card hidden animate-in" style="padding:12px 16px;margin-bottom:14px;border-color:var(--warning);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
@@ -75,15 +80,14 @@
         <span id="streakPill" class="pill" style="font-size:11px;border-color:var(--success);color:var(--success);">🔥 1-Day Streak</span>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px;">
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:8px;align-items:flex-start;">
           <div style="position:relative;flex:1;">
-            <input id="searchInput" type="text" value="get"
-              placeholder="Search 60,000+ words, phrasals, speak 🎤, or paste a sentence..."
-              style="width:100%;padding:11px 44px 11px 36px;border-radius:14px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:14px;outline:none;" />
-            <span style="position:absolute;left:12px;top:11px;font-size:14px;color:var(--muted);">🔍</span>
-            <button id="micBtn" title="Voice Typing" style="position:absolute;right:8px;top:6px;padding:5px 9px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);cursor:pointer;">🎤</button>
+            <textarea id="searchInput" rows="1" class="search-textarea"
+              placeholder="Search 60,000+ words, phrasals, speak 🎤, or paste a long sentence...">get</textarea>
+            <span style="position:absolute;left:12px;top:12px;font-size:14px;color:var(--muted);pointer-events:none;">🔍</span>
+            <button id="micBtn" title="Voice Typing" style="position:absolute;right:8px;top:7px;padding:5px 9px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);cursor:pointer;">🎤</button>
           </div>
-          <button id="searchGoBtn" class="btn btn-primary" style="padding:0 18px;">Go</button>
+          <button id="searchGoBtn" class="btn btn-primary" style="padding:0 18px;min-height:44px;">Go</button>
         </div>
 
         <!-- Typo / Voice Suggestions -->
@@ -385,94 +389,134 @@
     </section>
   </div>
 
-  <!-- FLOATING SPARK AI BUTTON & DRAWER -->
-  <button id="aiFab" title="Open Spark AI Assistant"
-    style="position:fixed;bottom:18px;right:18px;z-index:90;padding:11px 16px;border-radius:999px;border:1px solid rgba(168,85,247,0.55);background:linear-gradient(135deg,#6366f1,#a855f7);color:#fff;font-weight:800;font-size:13px;box-shadow:0 8px 26px rgba(99,102,241,0.45);cursor:pointer;display:flex;align-items:center;gap:6px;">
-    <span>✨</span><span>Spark AI</span>
-  </button>
-
-  <aside id="aiDrawer" class="card hidden animate-in"
-    style="position:fixed;bottom:72px;right:12px;z-index:95;width:min(390px,calc(100% - 24px));height:min(540px,calc(100vh - 96px));background:var(--card);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 16px 42px rgba(0,0,0,0.65);border-color:rgba(168,85,247,0.45);">
-    <div style="padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,rgba(99,102,241,0.16),rgba(168,85,247,0.14));">
+  <!-- PLAYVERSE SLIDE-IN GAME LIST DRAWER (SWIPE LEFT OR TAP PLAYVERSE) -->
+  <div id="playVerseBackdrop" class="drawer-backdrop hidden"></div>
+  <aside id="playVerseDrawer" class="playverse-drawer hidden" aria-label="PlayVerse Game List">
+    <div class="pv-header">
       <div>
-        <div style="font-weight:800;font-size:14px;display:flex;align-items:center;gap:6px;">
-          <span>✨ Spark AI Coach</span>
-          <span id="aiProviderBadge" style="font-size:10px;padding:2px 7px;border-radius:999px;background:rgba(16,185,129,0.18);color:var(--success);font-weight:700;">Built-in</span>
-        </div>
-        <div style="font-size:11px;color:var(--muted);">Ask anything · English Speaking · Navigate App</div>
+        <div style="font-weight:800;font-size:17px;letter-spacing:-0.02em;">🕹️ PlayVerse</div>
+        <div style="font-size:11.5px;color:var(--muted);">Swipe left anytime · 22 interactive games</div>
       </div>
-      <div style="display:flex;gap:6px;">
-        <button id="aiSettingsToggle" class="pill" style="font-size:11px;" title="Configure Free AI Provider">⚙️</button>
-        <button id="aiCloseBtn" class="pill" style="font-size:11px;">✕</button>
-      </div>
+      <button id="playVerseCloseBtn" class="pill" style="font-size:12px;">✕ Close</button>
     </div>
-
-    <!-- Provider Settings -->
-    <div id="aiSettingsBox" class="subcard hidden" style="margin:10px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:12px;">
-      <div style="font-weight:700;">Choose AI Provider or Attach Free API Agents</div>
-      <div style="font-size:11px;color:var(--muted);line-height:1.4;">Attach any OpenAI-compatible free API agent (such as FreeAI at <code>https://www.freeai.com/api/v1</code>) — keys stay locally in your browser only.</div>
-      <select id="aiProviderSelect" style="padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:12px;">
-        <option value="local">Built-in Offline Tutor (Wiktionary + WordNet 60k+)</option>
-        <option value="freeai">FreeAI (https://www.freeai.com/api/v1)</option>
-        <option value="custom">Custom Free API Agent (OpenAI-Compatible)</option>
-        <option value="server">Hosted Cloud Proxy (/api/chat)</option>
-        <option value="gemini">Google Gemini (Free Tier Key + News)</option>
-        <option value="groq">Groq Cloud (GPT-OSS / Qwen / Llama Free)</option>
-        <option value="openrouter">OpenRouter (:free Models Key)</option>
-        <option value="ollama">Local Ollama (Free &amp; Offline)</option>
-      </select>
-      <div>
-        <input id="aiBaseUrlInput" type="url" placeholder="Base URL (e.g. https://www.freeai.com/api/v1)"
-          style="width:100%;padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:12px;" />
-      </div>
-      <div>
-        <div style="display:flex;gap:6px;align-items:center;">
-          <input id="aiApiKeyInput" type="password" placeholder="Paste free API key (saved locally only)..."
-            style="flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:12px;" />
-          <a id="aiFreeKeyLink" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="pill" style="font-size:10px;text-decoration:none;color:var(--sky);">🔑 Free Key</a>
-        </div>
-      </div>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
-        <input id="aiWebSearchCheck" type="checkbox" checked />
-        <span>🌐 Smart Web/News Search (fast on normal chat)</span>
-      </label>
-      <div style="display:flex;gap:6px;">
-        <input id="aiModelInput" type="text" placeholder="Model ID"
-          style="flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--fg);font-size:12px;" />
-        <button id="aiSaveCfgBtn" class="btn btn-primary" style="padding:6px 12px;font-size:12px;">Save</button>
-      </div>
-    </div>
-
-    <!-- Quick Prompt Chips -->
-    <div class="no-scrollbar" style="padding:8px 10px;border-bottom:1px solid var(--border);display:flex;gap:6px;overflow-x:auto;">
-      <button class="pill ai-quick-prompt" data-prompt="Explain '{word}' in super simple English" style="font-size:11px;white-space:nowrap;">Explain simple</button>
-      <button class="pill ai-quick-prompt" data-prompt="Let's practice English speaking using '{word}'" style="font-size:11px;white-space:nowrap;">🗣️ Speak practice</button>
-      <button class="pill ai-quick-prompt" data-prompt="Give 4 real-life sentences with '{word}'" style="font-size:11px;white-space:nowrap;">4 examples</button>
-      <button class="pill ai-quick-prompt" data-prompt="Check my grammar: I am very exciting to learn" style="font-size:11px;white-space:nowrap;">Check grammar</button>
-    </div>
-
-    <!-- Chat Messages -->
-    <div id="aiMessages" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px;">
-      <div class="subcard" style="padding:10px;font-size:12px;line-height:1.45;">
-        👋 Hi! I'm <strong>Spark AI</strong> — I work individually offline for grammar checks, word comparisons, sentence building, quizzes, and speaking practice. You can also attach free API agents (like <strong>FreeAI</strong> at <code>https://www.freeai.com/api/v1</code>, <strong>Gemini</strong>, <strong>Groq</strong>, or any OpenAI-compatible agent) via <strong>⚙️ AI Settings</strong>!
-      </div>
-    </div>
-
-    <!-- Direct AI Launch Links + Input Bar -->
-    <div style="padding:6px 10px;border-top:1px solid var(--border);display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11px;background:var(--card-2);">
-      <span style="color:var(--muted);">Open external (copies prompt):</span>
-      <a href="https://gemini.google.com/" target="_blank" rel="noopener" class="pill ai-direct-link" style="font-size:10px;text-decoration:none;color:var(--sky);">✨ Gemini</a>
-      <a href="https://chatgpt.com/" target="_blank" rel="noopener" class="pill ai-direct-link" style="font-size:10px;text-decoration:none;color:var(--success);">💬 ChatGPT</a>
-      <a href="https://www.meta.ai/" target="_blank" rel="noopener" class="pill ai-direct-link" style="font-size:10px;text-decoration:none;color:#c084fc;">🦙 Meta AI</a>
-    </div>
-    <div style="padding:10px;border-top:1px solid var(--border);display:flex;gap:6px;align-items:center;">
-      <button id="aiMicBtn" class="btn" style="padding:7px 10px;" title="Speak to AI">🎤</button>
-      <input id="aiChatInput" type="text" placeholder="Ask anything in English..."
-        style="flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:13px;" />
-      <button id="aiSendBtn" class="btn btn-primary" style="padding:8px 12px;">Send</button>
-    </div>
+    <div id="playVerseBody" class="pv-body"></div>
   </aside>
 
-  <script type="module" src="./js/app.js?v=16"></script>
+  <!-- FLOATING LUMA AI BUTTON -->
+  <button id="aiFab" title="Open Luma AI (or swipe right / tap LS logo)"
+    style="position:fixed;bottom:18px;right:18px;z-index:90;padding:11px 17px;border-radius:999px;border:1px solid rgba(168,85,247,0.55);background:linear-gradient(135deg,#6366f1,#a855f7,#ec4899);color:#fff;font-weight:800;font-size:13px;box-shadow:0 8px 26px rgba(99,102,241,0.45);cursor:pointer;display:flex;align-items:center;gap:6px;">
+    <span>✦</span><span>Luma AI</span>
+  </button>
+
+  <!-- LUMA AI — GEMINI-STYLE FULL-ACCESSIBLE CHAT WORKSPACE (SWIPE RIGHT OR TAP LOGO) -->
+  <section id="aiDrawer" class="luma-overlay hidden" aria-label="Luma AI Workspace">
+    <div id="lumaSidebarBackdrop" class="luma-sidebar-backdrop"></div>
+
+    <!-- Left Sidebar: Recent Chats -->
+    <aside id="lumaSidebar" class="luma-sidebar">
+      <div class="luma-sidebar-head">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div style="width:28px;height:28px;border-radius:9px;background:linear-gradient(135deg,#6366f1,#a855f7,#ec4899);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:14px;">✦</div>
+          <span style="font-weight:800;font-size:15px;">Luma AI</span>
+        </div>
+        <button id="lumaSidebarCloseBtn" class="pill" style="font-size:11px;display:none;" title="Hide sidebar">✕</button>
+      </div>
+      <button id="lumaNewChatBtn" class="btn btn-primary" style="width:100%;justify-content:flex-start;padding:10px 12px;">＋ New Chat</button>
+      <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:var(--muted);padding:4px 4px 0;">Recent Chats</div>
+      <div id="lumaChatList" class="luma-chat-list"></div>
+      <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:6px;">
+        <button id="lumaClearAllChatsBtn" class="btn" style="width:100%;font-size:12px;">🗑 Clear All Chats</button>
+        <div style="font-size:11px;color:var(--muted);line-height:1.35;">Saved locally in your browser. Tap <strong>⚙️ Settings</strong> to connect Groq, Gemini, OpenRouter, or Ollama.</div>
+      </div>
+    </aside>
+
+    <!-- Main Chat Area -->
+    <div class="luma-main">
+      <header class="luma-topbar">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <button id="lumaMenuBtn" class="btn" style="padding:6px 10px;" title="Recent Chats">☰</button>
+          <div style="min-width:0;">
+            <div style="font-weight:800;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span>✦ Luma AI</span>
+              <span id="aiProviderBadge" style="font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,0.16);color:var(--success);font-weight:700;">Built-in</span>
+            </div>
+            <div id="lumaActiveChatTitle" style="font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:44vw;">New conversation</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <button id="aiSettingsToggle" class="btn" style="padding:7px 12px;font-size:12.5px;" title="Configure AI Provider & Test Connection">⚙️ Settings</button>
+          <button id="aiCloseBtn" class="btn" style="padding:7px 12px;font-size:12.5px;" title="Back to LexiSpark">← Back</button>
+        </div>
+      </header>
+
+      <!-- Collapsible Provider & API Settings -->
+      <div id="aiSettingsBox" class="luma-settings-panel hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="font-weight:800;font-size:13.5px;">AI Provider &amp; API Diagnostics</div>
+          <button id="aiSettingsCloseBtn" class="pill" style="font-size:11px;">Hide</button>
+        </div>
+        <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">
+          On GitHub Pages, browsers require CORS headers. <strong>Groq</strong>, <strong>Google Gemini</strong>, and <strong>OpenRouter</strong> work directly in the browser. <strong>FreeAI</strong> (<code>https://www.freeai.com/api/v1</code>) does not send browser CORS headers, so it only works via a server proxy (e.g. Vercel <code>/api/chat</code> with <code>FREEAI_API_KEY</code>).
+        </div>
+        <select id="aiProviderSelect" style="padding:9px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:13px;">
+          <option value="local">Built-in Offline Tutor (No Key · Works Always)</option>
+          <option value="groq">Groq Cloud — ✅ Works in Browser (Free Key)</option>
+          <option value="gemini">Google Gemini — ✅ Works in Browser (Free Key)</option>
+          <option value="openrouter">OpenRouter (:free) — ✅ Works in Browser (Free Key)</option>
+          <option value="ollama">Local Ollama — Localhost (No Key)</option>
+          <option value="freeai">FreeAI — ⚠️ Server Proxy Only (CORS blocked in browser)</option>
+          <option value="custom">Custom OpenAI-Compatible Agent (Needs CORS)</option>
+          <option value="server">Hosted Cloud Proxy (/api/chat — Vercel Only)</option>
+        </select>
+        <div>
+          <input id="aiBaseUrlInput" type="url" placeholder="Base URL (e.g. https://www.freeai.com/api/v1)"
+            style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:13px;" />
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input id="aiApiKeyInput" type="password" placeholder="Paste API key (saved locally in browser only)..."
+            style="flex:1;min-width:190px;padding:9px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:13px;" />
+          <a id="aiFreeKeyLink" href="https://console.groq.com/keys" target="_blank" rel="noopener" class="pill" style="font-size:11px;text-decoration:none;color:var(--sky);">🔑 Get Free Key</a>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;">
+          <input id="aiWebSearchCheck" type="checkbox" checked />
+          <span>🌐 Smart Web/News Search (Gemini / Server Proxy)</span>
+        </label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="aiModelInput" type="text" placeholder="Model ID"
+            style="flex:1;min-width:160px;padding:9px;border-radius:10px;border:1px solid var(--border);background:var(--card-2);color:var(--fg);font-size:13px;" />
+          <button id="aiTestBtn" class="btn" style="padding:8px 13px;font-size:12.5px;">🔌 Test Connection</button>
+          <button id="aiSaveCfgBtn" class="btn btn-primary" style="padding:8px 14px;font-size:12.5px;">Save</button>
+        </div>
+        <div id="aiTestStatus" style="font-size:12px;min-height:18px;line-height:1.45;"></div>
+      </div>
+
+      <!-- Messages Canvas -->
+      <div id="aiMessages" class="luma-messages"></div>
+
+      <!-- Spacious Composer -->
+      <div class="luma-composer-wrap">
+        <div class="luma-composer-inner">
+          <div class="luma-quick-row">
+            <button class="pill ai-quick-prompt" data-prompt="Explain '{word}' in super simple English" style="font-size:11.5px;">Explain simple</button>
+            <button class="pill ai-quick-prompt" data-prompt="Let's practice English speaking using '{word}'" style="font-size:11.5px;">🗣️ Speaking practice</button>
+            <button class="pill ai-quick-prompt" data-prompt="Give 4 real-life sentences with '{word}'" style="font-size:11.5px;">4 examples</button>
+            <button class="pill ai-quick-prompt" data-prompt="Check my grammar: I am very exciting to learn" style="font-size:11.5px;">Check grammar</button>
+            <span style="margin-left:auto;display:flex;gap:5px;align-items:center;font-size:11px;color:var(--muted);flex-wrap:wrap;">
+              <a href="https://gemini.google.com/" target="_blank" rel="noopener" class="pill ai-direct-link" style="font-size:10.5px;text-decoration:none;color:var(--sky);">Gemini ↗</a>
+              <a href="https://chatgpt.com/" target="_blank" rel="noopener" class="pill ai-direct-link" style="font-size:10.5px;text-decoration:none;color:var(--success);">ChatGPT ↗</a>
+              <a href="https://www.meta.ai/" target="_blank" rel="noopener" class="pill ai-direct-link" style="font-size:10.5px;text-decoration:none;color:#c084fc;">Meta AI ↗</a>
+            </span>
+          </div>
+          <div class="luma-input-box">
+            <button id="aiMicBtn" class="btn" style="padding:8px 10px;border-radius:12px;" title="Speak to Luma AI">🎤</button>
+            <textarea id="aiChatInput" class="luma-textarea" rows="1" placeholder="Ask Luma anything — long sentences expand automatically (Enter to send, Shift+Enter for new line)..."></textarea>
+            <button id="aiSendBtn" class="btn btn-primary" style="padding:9px 16px;border-radius:12px;">Send</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="./js/app.js?v=17"></script>
 </body>
 </html>
